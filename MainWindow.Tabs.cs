@@ -118,6 +118,7 @@ namespace TrayChrome
             }
 
             AddAction("关闭标签页", () => CloseTab(tab));
+            AddAction("复制标签页", () => DuplicateTab(tab));
             AddAction("用新窗口打开", () => OpenTabInNewWindow(tab));
             AddAction("关闭其他标签页", () =>
             {
@@ -370,6 +371,19 @@ namespace TrayChrome
             {
                 (Application.Current as App)?.WriteDiagnostic("Open tab in new window failed", ex);
                 MessageBox.Show($"用新窗口打开失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private async void DuplicateTab(BrowserTab tab)
+        {
+            try
+            {
+                await OpenTabAsync(tab.View.CoreWebView2?.Source ?? tab.Url);
+            }
+            catch (Exception ex)
+            {
+                (Application.Current as App)?.WriteDiagnostic("Duplicating tab failed", ex);
+                MessageBox.Show($"复制标签页失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
