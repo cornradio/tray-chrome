@@ -98,6 +98,7 @@ namespace TrayChrome
                 AdAllowRules = new List<string>(settings.AdAllowRules ?? new List<string>()),
                 Hotkey = settings.Hotkey,
                 EnableGlobalHotKey = settings.EnableGlobalHotKey,
+                PauseMediaOnHotkeyHide = settings.PauseMediaOnHotkeyHide,
                 IsProxyEnabled = settings.IsProxyEnabled,
                 ProxyServer = settings.ProxyServer,
                 EnableRoundedCorners = settings.EnableRoundedCorners,
@@ -198,6 +199,7 @@ namespace TrayChrome
             AdBlockRulesText = string.Join("\r\n", currentSettings.AdBlockRules ?? new List<string>());
             AdAllowRulesText = string.Join("\r\n", currentSettings.AdAllowRules ?? new List<string>());
             EnableGlobalHotKey = currentSettings.EnableGlobalHotKey;
+            PauseMediaOnHotkeyHideCheckBox.IsChecked = currentSettings.PauseMediaOnHotkeyHide;
             Hotkey = currentSettings.Hotkey;
             IsProxyEnabled = currentSettings.IsProxyEnabled;
             ProxyServer = currentSettings.ProxyServer;
@@ -467,6 +469,7 @@ namespace TrayChrome
                     .Where(r => !string.IsNullOrEmpty(r))
                     .ToList();
                 currentSettings.EnableGlobalHotKey = EnableGlobalHotKey;
+                currentSettings.PauseMediaOnHotkeyHide = PauseMediaOnHotkeyHideCheckBox.IsChecked == true;
                 currentSettings.Hotkey = Hotkey;
                 currentSettings.IsProxyEnabled = IsProxyEnabled;
                 currentSettings.ProxyServer = ProxyServer;
@@ -584,6 +587,7 @@ namespace TrayChrome
             target.AdAllowRules = new List<string>(source.AdAllowRules ?? new List<string>());
             target.Hotkey = source.Hotkey;
             target.EnableGlobalHotKey = source.EnableGlobalHotKey;
+            target.PauseMediaOnHotkeyHide = source.PauseMediaOnHotkeyHide;
             target.IsProxyEnabled = source.IsProxyEnabled;
             target.ProxyServer = source.ProxyServer;
             target.EnableRoundedCorners = source.EnableRoundedCorners;

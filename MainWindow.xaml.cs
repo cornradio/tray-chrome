@@ -98,6 +98,7 @@ namespace TrayChrome
             InitializeComponent();
             quickOpacityGesture = new OpacitySliderGesture(OpacityQuickSlider);
             LoadSettings();
+            IsVisibleChanged += (_, _) => { if (IsVisible) RestoreHotkeyMediaMute(); };
             
             // 应用自定义窗口大小（如果提供）
             if (customWidth.HasValue && customHeight.HasValue)
@@ -321,7 +322,10 @@ namespace TrayChrome
                 }
                 
                 // 优化WebView2设置以减少内存占用
-                var settings = webView.CoreWebView2.Settings;
+                var core = view.CoreWebView2;
+                var browserTab = tabs.Single(tab => tab.View == view);
+                var settings = core.Settings;
+                if (mediaMutedForHotkeyHide) MuteTabForHotkeyHide(browserTab, core);
                 
                 // 启用开发者工具
                 settings.AreDevToolsEnabled = true;
@@ -373,23 +377,22 @@ namespace TrayChrome
                 webView.CoreWebView2.FrameCreated += (_, args) =>
                 {
                     var frame = args.Frame;
-                    var owner = tabs.Single(tab => tab.View == view);
-                    var frames = owner.Frames;
-                    frames.Add(frame);
+                    browserTab.Frames.Add(frame);
                     frame.Destroyed += (_, _) =>
                     {
-                        frames.Remove(frame);
-                        owner.ScriptMenus.RemoveAll(command => command.Owner == frame);
+                        browserTab.Frames.Remove(frame);
+                        browserTab.ScriptMenus.RemoveAll(command => command.Owner == frame);
                     };
                     frame.WebMessageReceived += (_, message) =>
                     {
                         if (HandleUserScriptMessage(view, message, frame)) return;
                         if (view == webView) HandleBrowserDrag(message.WebMessageAsJson);
                     };
+                    TrackNestedMediaFrames(browserTab, frame);
                 };
                 webView.KeyDown += Window_PreviewKeyDown;
                 await UpdateBrowserDragAsync();
-                await ApplyUserScriptsAsync(tabs.Single(tab => tab.View == view));
+                await ApplyUserScriptsAsync(browserTab);
                 
                 // 初始化广告拦截器（在 CoreWebView2 准备好后）
                 InitializeStartPage(view);
@@ -407,8 +410,8 @@ namespace TrayChrome
                 await browserInputLock.WaitAsync();
                 try
                 {
-                    if (isMobileUA) await ApplyTabBrowserModeAsync(tabs.Single(tab => tab.View == view), true);
-                    view.CoreWebView2.Navigate(urlToNavigate);
+                    if (isMobileUA) await ApplyTabBrowserModeAsync(browserTab, true);
+                    core.Navigate(urlToNavigate);
                 }
                 finally
                 {
@@ -2177,6 +2180,8 @@ namespace TrayChrome
                     parent.Children.RemoveAt(index);
                     webView.Dispose();
                     activeTab.Frames.Clear();
+                    activeTab.NestedMediaFrames.Clear();
+                    activeTab.MutedBeforeHotkeyHide = null;
                     activeTab.ScriptId = null;
                     activeTab.UserScriptIds.Clear();
                     activeTab.ScriptMenus.Clear();
@@ -2256,6 +2261,7 @@ namespace TrayChrome
             try
             {
                 settings.NormalizeWindowSize();
+                ApplySavedHotkeyMediaPreference(settings.PauseMediaOnHotkeyHide);
                 Width = settings.WindowWidth;
                 Height = settings.WindowHeight;
                 appSettings.WindowWidth = settings.WindowWidth;
@@ -2517,6 +2523,7 @@ namespace TrayChrome
         // 全局快捷键设置
         public string Hotkey { get; set; } = "alt + x";
         public bool EnableGlobalHotKey { get; set; } = true;
+        public bool PauseMediaOnHotkeyHide { get; set; }
         
         // 内部使用的快捷键解析属性
         public uint HotKeyModifiers 

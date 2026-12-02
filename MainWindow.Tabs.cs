@@ -23,6 +23,8 @@ namespace TrayChrome
             public List<HistoryItem> History { get; set; } = new();
             public int HistoryIndex { get; set; } = -1;
             public List<Microsoft.Web.WebView2.Core.CoreWebView2Frame> Frames { get; } = new();
+            public List<Microsoft.Web.WebView2.Core.CoreWebView2Frame> NestedMediaFrames { get; } = new();
+            public bool? MutedBeforeHotkeyHide { get; set; }
             public string ScriptId { get; set; }
             public List<string> UserScriptIds { get; } = new();
             public List<ScriptMenuCommand> ScriptMenus { get; } = new();

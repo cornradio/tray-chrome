@@ -262,6 +262,9 @@
                                     <TextBox Grid.Column="1" Name="HotKeyTextBox" 
                                              ToolTip="格式：alt + x 或 ctrl + shift + x"/>
                                 </Grid>
+
+                                <CheckBox Name="PauseMediaOnHotkeyHideCheckBox" Content="快捷键隐藏窗口时静音并暂停播放"
+                                          ToolTip="重新显示窗口时恢复原来的静音状态，可手动继续播放" Margin="5,5,5,0"/>
                                 
                                 <Label Content="提示：快捷键用于显示/隐藏窗口" 
                                        Foreground="{DynamicResource ThemeMuted}"

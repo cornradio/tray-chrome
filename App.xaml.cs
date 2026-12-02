@@ -1208,6 +1208,7 @@ $Shortcut.Save()
                      {
                          LoadSettings();
                          mainWindow?.ApplySavedWindowOpacity(appSettings.WindowOpacity, keepPreview: true);
+                         mainWindow?.ApplySavedHotkeyMediaPreference(appSettings.PauseMediaOnHotkeyHide);
                          ReloadGlobalHotKey();
                          System.Diagnostics.Debug.WriteLine("配置文件已重新加载");
                      }
@@ -1280,7 +1281,7 @@ $Shortcut.Save()
             }
 
             // 3. 未收起且在最上层：收起
-            mainWindow.HideWithAnimation();
+            mainWindow.HideFromHotkey();
         }
     }
 }
