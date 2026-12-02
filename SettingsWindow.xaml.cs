@@ -97,6 +97,7 @@ namespace TrayChrome
                 AdBlockRules = new List<string>(settings.AdBlockRules ?? new List<string>()),
                 AdAllowRules = new List<string>(settings.AdAllowRules ?? new List<string>()),
                 Hotkey = settings.Hotkey,
+                WindowLockHotkey = settings.WindowLockHotkey,
                 EnableGlobalHotKey = settings.EnableGlobalHotKey,
                 PauseMediaOnHotkeyHide = settings.PauseMediaOnHotkeyHide,
                 IsProxyEnabled = settings.IsProxyEnabled,
@@ -201,6 +202,7 @@ namespace TrayChrome
             EnableGlobalHotKey = currentSettings.EnableGlobalHotKey;
             PauseMediaOnHotkeyHideCheckBox.IsChecked = currentSettings.PauseMediaOnHotkeyHide;
             Hotkey = currentSettings.Hotkey;
+            WindowLockHotkeyTextBox.Text = currentSettings.WindowLockHotkey;
             IsProxyEnabled = currentSettings.IsProxyEnabled;
             ProxyServer = currentSettings.ProxyServer;
             EnableRoundedCorners = currentSettings.EnableRoundedCorners;
@@ -406,6 +408,8 @@ namespace TrayChrome
         {
             if (applyingSettings) return false;
             applyingSettings = true;
+            var application = app ?? Application.Current as App;
+            string previousWindowLockHotkey = null;
             try
             {
                 if (!ZoomPercentage.TryParse(ZoomPercentTextBox.Text, out double zoom))
@@ -484,6 +488,37 @@ namespace TrayChrome
                 }
                 currentSettings.CornerRadiusPx = cornerRadius;
 
+                string lockHotkey = string.Empty;
+                if (!string.IsNullOrWhiteSpace(WindowLockHotkeyTextBox.Text))
+                {
+                    try { lockHotkey = GlobalHotKeyManager.ParseHotkey(WindowLockHotkeyTextBox.Text, out _, out _); }
+                    catch (ArgumentException ex)
+                    {
+                        MessageBox.Show(this, ex.Message, "锁定快捷键无效", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        WindowLockHotkeyTextBox.Focus();
+                        return false;
+                    }
+                }
+                bool lockHotkeyChanged = lockHotkey != (currentSettings.WindowLockHotkey ?? string.Empty);
+                bool showHideHotkeyChanged = EnableGlobalHotKey != originalSettings.EnableGlobalHotKey || Hotkey != originalSettings.Hotkey;
+                if ((lockHotkeyChanged || showHideHotkeyChanged) && application?.MatchesShowHideHotkey(currentSettings, lockHotkey) == true)
+                {
+                    MessageBox.Show(this, "显示 / 隐藏和锁定 / 解锁需要使用不同的快捷键。", "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    WindowLockHotkeyTextBox.Focus();
+                    return false;
+                }
+                if (lockHotkeyChanged && application != null)
+                {
+                    if (!application.TryApplyWindowLockHotkey(lockHotkey))
+                    {
+                        MessageBox.Show(this, $"快捷键 {lockHotkey} 已被占用，请换一个组合键。", "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        WindowLockHotkeyTextBox.Focus();
+                        return false;
+                    }
+                    previousWindowLockHotkey = currentSettings.WindowLockHotkey ?? string.Empty;
+                }
+                currentSettings.WindowLockHotkey = lockHotkey;
+
                 // 应用设置到主窗口
                 if (mainWindow != null)
                 {
@@ -534,6 +569,9 @@ namespace TrayChrome
                 // 保存设置到文件
                 double? opacity = opacityPreviewed ? OpacitySettingsSlider.Value / 100 : null;
                 SaveSettingsToFile(opacity);
+                previousWindowLockHotkey = null;
+                mainWindow?.ApplySavedWindowLockHotkey(lockHotkey);
+                WindowLockHotkeyTextBox.Text = lockHotkey;
                 if (opacity.HasValue) mainWindow?.ApplySavedWindowOpacity(opacity.Value);
                 opacityPreviewed = false;
 
@@ -546,6 +584,11 @@ namespace TrayChrome
             }
             catch (Exception ex)
             {
+                if (previousWindowLockHotkey != null)
+                {
+                    currentSettings.WindowLockHotkey = previousWindowLockHotkey;
+                    application?.ReloadWindowLockHotkey(previousWindowLockHotkey);
+                }
                 MessageBox.Show($"保存设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
@@ -586,6 +629,7 @@ namespace TrayChrome
             target.AdBlockRules = new List<string>(source.AdBlockRules ?? new List<string>());
             target.AdAllowRules = new List<string>(source.AdAllowRules ?? new List<string>());
             target.Hotkey = source.Hotkey;
+            target.WindowLockHotkey = source.WindowLockHotkey;
             target.EnableGlobalHotKey = source.EnableGlobalHotKey;
             target.PauseMediaOnHotkeyHide = source.PauseMediaOnHotkeyHide;
             target.IsProxyEnabled = source.IsProxyEnabled;

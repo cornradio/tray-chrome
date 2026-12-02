@@ -221,6 +221,7 @@ namespace TrayChrome
             applyingBrowserZoom = true;
             try { tab.View.ZoomFactor = tab.ZoomFactor; }
             finally { applyingBrowserZoom = false; }
+            _ = UpdateMobilePageZoomAsync(tab);
             UpdateZoomControls();
             BrowserZoomChanged?.Invoke(this, EventArgs.Empty);
             historyList = tab.History;

@@ -251,22 +251,29 @@
                     <StackPanel Margin="10">
                         <GroupBox Header="全局快捷键">
                             <StackPanel>
-                                <CheckBox Name="EnableHotKeyCheckBox" Content="启用全局快捷键"/>
+                                <CheckBox Name="EnableHotKeyCheckBox" Content="启用窗口显示 / 隐藏快捷键"/>
                                 
                                 <Grid Margin="5,10,5,5">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <Label Grid.Column="0" Content="快捷键:" VerticalAlignment="Center"/>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <Label Grid.Column="0" Content="显示 / 隐藏" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="1" Name="HotKeyTextBox" 
                                              ToolTip="格式：alt + x 或 ctrl + shift + x"/>
+                                    <Label Grid.Row="1" Grid.Column="0" Content="锁定 / 解锁" VerticalAlignment="Center" Margin="0,6,0,0"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="WindowLockHotkeyTextBox" Margin="0,6,0,0"
+                                             AutomationProperties.Name="锁定 / 解锁快捷键" ToolTip="例如 Ctrl + Shift + F9，留空可关闭锁定快捷键"/>
                                 </Grid>
 
                                 <CheckBox Name="PauseMediaOnHotkeyHideCheckBox" Content="快捷键隐藏窗口时静音并暂停播放"
                                           ToolTip="重新显示窗口时恢复原来的静音状态，可手动继续播放" Margin="5,5,5,0"/>
                                 
-                                <Label Content="提示：快捷键用于显示/隐藏窗口" 
+                                <Label Content="锁定快捷键可以留空。实际生效的组合键显示在托盘菜单。"
                                        Foreground="{DynamicResource ThemeMuted}"
                                        FontSize="10" 
                                        Margin="5,5,5,0"/>

@@ -276,7 +276,7 @@ namespace TrayChrome
 
         private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (isSuperMinimalMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+            if (!IsWindowLocked && isSuperMinimalMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
             {
                 e.Handled = true;
                 BeginAnimation(TopProperty, null);
@@ -347,6 +347,7 @@ namespace TrayChrome
                     ApplyNavigationZoom(view, e.Uri);
                     UserScriptNavigationStarting(view, e);
                 };
+                core.DOMContentLoaded += (_, _) => _ = UpdateMobilePageZoomAsync(browserTab);
                 webView.CoreWebView2.NavigationCompleted += async (s, e) =>
                 {
                     if (view == webView) CoreWebView2_NavigationCompleted(s, e);
@@ -467,7 +468,7 @@ namespace TrayChrome
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 // WebView2 owns the mouse input; WPF's cached button state can be stale.
-                if (!isSuperMinimalMode || !IsVisible || WindowState != WindowState.Normal
+                if (IsWindowLocked || !isSuperMinimalMode || !IsVisible || WindowState != WindowState.Normal
                    || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0
                    || (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) return;
                 if (!GetCursorPos(out var cursor))
@@ -893,7 +894,7 @@ namespace TrayChrome
                  {
                      CloseButton, BackButton, ForwardButton, RefreshButton, BookmarkButton,
                      MoreButton, TopMoreButton, SettingsButton, HistoryButton, TopMostButton, SearchButton, ZoomButton, ZoomOutButton, ZoomInButton,
-                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton, OpacityButton
+                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton, OpacityButton, LockModeButton
                  };
                  
                  // 创建新的样式，根据暗色/亮色模式设置不同的悬停和按下颜色
@@ -962,6 +963,7 @@ namespace TrayChrome
                  }
                  UpdateTopMostButtonAppearance();
                  UpdateToolbarIcons();
+                 UpdateWindowLockAppearance();
              }
              catch (Exception ex)
              {
@@ -1981,7 +1983,12 @@ namespace TrayChrome
         
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == WM_NCHITTEST)
+            if (IsWindowLocked && msg == WmSysCommand && (wParam.ToInt64() & 0xFFF0) is ScMove or ScSize)
+            {
+                handled = true;
+                return IntPtr.Zero;
+            }
+            if (msg == WM_NCHITTEST && !IsWindowLocked)
             {
                 long coordinates = lParam.ToInt64();
                 var point = new Point(unchecked((short)(coordinates & 0xFFFF)),
@@ -2521,7 +2528,9 @@ namespace TrayChrome
         public double CornerRadiusPx { get; set; } = 8;
 
         // 全局快捷键设置
+        internal const string DefaultWindowLockHotkey = "Ctrl + Alt + L";
         public string Hotkey { get; set; } = "alt + x";
+        public string WindowLockHotkey { get; set; } = DefaultWindowLockHotkey;
         public bool EnableGlobalHotKey { get; set; } = true;
         public bool PauseMediaOnHotkeyHide { get; set; }
         

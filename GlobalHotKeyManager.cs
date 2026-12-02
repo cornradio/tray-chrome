@@ -24,14 +24,16 @@ namespace TrayChrome
 
         private Window _window;
         private HwndSource _source;
-        private int _hotKeyId = 9000;
+        private readonly int _hotKeyId;
+        internal int HotKeyId => _hotKeyId;
         private bool _isRegistered = false;
 
         public event Action HotKeyPressed;
 
-        public GlobalHotKeyManager(Window window)
+        public GlobalHotKeyManager(Window window, int hotKeyId = 9000)
         {
             _window = window;
+            _hotKeyId = hotKeyId;
         }
 
         public bool RegisterHotKey(uint modifiers, uint virtualKey, Action callback)

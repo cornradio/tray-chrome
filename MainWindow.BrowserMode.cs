@@ -18,7 +18,7 @@ namespace TrayChrome
 
             if (mobile)
             {
-                // Keep the viewport responsive to the WebView size and existing site zoom.
+                // Follow the WebView size. Mobile emulation uses its own page zoom.
                 await core.CallDevToolsProtocolMethodAsync("Emulation.setDeviceMetricsOverride",
                     """{"width":0,"height":0,"deviceScaleFactor":0,"mobile":true}""");
                 await core.CallDevToolsProtocolMethodAsync("Emulation.setTouchEmulationEnabled",
@@ -37,6 +37,7 @@ namespace TrayChrome
 
             string userAgent = mobile ? MobileUA : tab.DesktopUserAgent;
             if (settings.UserAgent != userAgent) settings.UserAgent = userAgent;
+            await ApplyMobilePageZoomAsync(tab, mobile);
         }
 
         private async Task SetBrowserModeAsync(bool mobile)

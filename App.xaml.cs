@@ -292,6 +292,7 @@ namespace TrayChrome
             // 加载设置并初始化全局快捷键
             LoadSettings();
             InitializeGlobalHotKey();
+            InitializeWindowLockHotkey();
             InitializeSettingsWatcher();
             instanceService = new InstanceService(CaptureCurrentApp,
                 () => mainWindow.TabsReady, () => Shutdown(), ApplyLiveEntryAsync, ShowMainWindowFromRemote);
@@ -676,6 +677,7 @@ namespace TrayChrome
             
             // 清理全局快捷键资源
             hotKeyManager?.Dispose();
+            ReleaseWindowLockHotkey();
             instanceService?.Dispose();
             
             // 清理文件监听器
@@ -1206,10 +1208,14 @@ $Shortcut.Save()
                  {
                      try
                      {
+                         string previousWindowLockHotkey = appSettings.WindowLockHotkey;
                          LoadSettings();
                          mainWindow?.ApplySavedWindowOpacity(appSettings.WindowOpacity, keepPreview: true);
                          mainWindow?.ApplySavedHotkeyMediaPreference(appSettings.PauseMediaOnHotkeyHide);
+                         mainWindow?.ApplySavedWindowLockHotkey(appSettings.WindowLockHotkey);
                          ReloadGlobalHotKey();
+                         if (previousWindowLockHotkey != appSettings.WindowLockHotkey)
+                             ReloadWindowLockHotkey(appSettings.WindowLockHotkey);
                          System.Diagnostics.Debug.WriteLine("配置文件已重新加载");
                      }
                      catch (Exception ex)
@@ -1239,7 +1245,7 @@ $Shortcut.Save()
                     if (instanceHotkey != null)
                         GlobalHotKeyManager.ParseHotkey(instanceHotkey, out modifiers, out key);
                     hotKeyManager = new GlobalHotKeyManager(mainWindow);
-                    if (!hotKeyManager.RegisterHotKey(modifiers, key, ToggleMainWindow))
+                    if (!RegisterShowHideHotkey(hotKeyManager, modifiers, key))
                         WriteDiagnostic($"Hotkey '{instanceHotkey ?? appSettings.Hotkey}' is already registered; skipping binding for this instance. Tray controls remain available.");
                 }
                 catch (Exception ex)

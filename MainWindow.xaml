@@ -171,6 +171,7 @@
                     <ColumnDefinition Width="28"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="30"/>
                     <ColumnDefinition Width="35"/>
                 </Grid.ColumnDefinitions>
                 
@@ -207,7 +208,13 @@
                 <!-- 关闭按钮 -->
                 <Button Grid.Column="3" Name="TopMoreButton" Content="…" Width="30" Visibility="Collapsed"
                         Style="{StaticResource ToolbarButtonStyle}" Click="MoreButton_Click" ToolTip="更多"/>
-                <Button Grid.Column="4" Name="CloseButton" Content="×"
+                <Button Grid.Column="4" Name="LockModeButton" Style="{StaticResource ToolbarButtonStyle}"
+                        AutomationProperties.Name="锁定模式" Click="LockModeButton_Click">
+                    <Path Name="LockModeIcon" Width="14" Height="14" Stretch="Uniform"
+                          Stroke="{Binding Foreground, ElementName=LockModeButton}" StrokeThickness="1.5"
+                          StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                </Button>
+                <Button Grid.Column="5" Name="CloseButton" Content="×"
                         Style="{StaticResource ToolbarButtonStyle}" Click="CloseButton_Click"/>
             </Grid>
         </Border>
