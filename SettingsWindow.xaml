@@ -101,6 +101,16 @@
                             </StackPanel>
                         </GroupBox>
 
+                        <GroupBox Header="窗口透明度">
+                            <StackPanel Margin="5">
+                                <TextBlock Text="{Binding Value, ElementName=OpacitySettingsSlider, StringFormat='不透明度 {0:F0}%'}"/>
+                                <Slider Name="OpacitySettingsSlider" Minimum="0" Maximum="100" SmallChange="1"
+                                        LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                        AutomationProperties.Name="窗口不透明度"/>
+                                <TextBlock Text="0% 收起窗口。用全局快捷键唤出时，恢复到本次调节前的值。" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </GroupBox>
+
                         <GroupBox Header="圆角设置">
                             <StackPanel>
                                 <CheckBox Name="RoundedCornersCheckBox" Content="启用圆角（极简模式下四周圆角）"/>

@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Globalization;
@@ -443,6 +442,15 @@ namespace TrayChrome
             {
                 if (mainWindow != null)
                 {
+                    var existing = mainWindow.OwnedWindows.OfType<SettingsWindow>().FirstOrDefault();
+                    if (existing != null)
+                    {
+                        if (showIconSection) existing.ShowIconSection();
+                        if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+                        existing.Activate();
+                        return;
+                    }
+
                     // 确保主窗口已经显示过（即使现在是隐藏的），这样才能设置Owner
                     if (!mainWindow.IsLoaded) mainWindow.PrepareHiddenWindow();
                     
@@ -1110,8 +1118,7 @@ $Shortcut.Save()
             {
                 if (File.Exists(settingsFilePath))
                 {
-                    string json = File.ReadAllText(settingsFilePath);
-                    var loadedSettings = JsonSerializer.Deserialize<AppSettings>(json);
+                    var loadedSettings = AppSettings.LoadFromFile(settingsFilePath);
                     if (loadedSettings != null)
                     {
                         loadedSettings.NormalizeWindowSize();
@@ -1135,19 +1142,7 @@ $Shortcut.Save()
         {
             try
             {
-                string directory = Path.GetDirectoryName(settingsFilePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var options = new JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                string json = JsonSerializer.Serialize(appSettings, options);
-                File.WriteAllText(settingsFilePath, json);
+                appSettings.SaveToFile(settingsFilePath);
                 
                 // 重新注册全局快捷键
                 ReloadGlobalHotKey();
@@ -1187,6 +1182,8 @@ $Shortcut.Save()
                  {
                      settingsWatcher = new FileSystemWatcher(directory, "settings.json");
                      settingsWatcher.Changed += OnSettingsFileChanged;
+                     settingsWatcher.Created += OnSettingsFileChanged;
+                     settingsWatcher.Renamed += OnSettingsFileChanged;
                      settingsWatcher.EnableRaisingEvents = true;
                  }
              }
@@ -1210,6 +1207,7 @@ $Shortcut.Save()
                      try
                      {
                          LoadSettings();
+                         mainWindow?.ApplySavedWindowOpacity(appSettings.WindowOpacity, keepPreview: true);
                          ReloadGlobalHotKey();
                          System.Diagnostics.Debug.WriteLine("配置文件已重新加载");
                      }

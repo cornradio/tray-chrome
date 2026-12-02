@@ -11,7 +11,7 @@ namespace TrayChrome
     {
         private DispatcherTimer pageLoadingSlowTimer;
 
-        private void TrackPageLoading(WebView2 view)
+        private void TrackPageLoading(WebView2CompositionControl view)
         {
             var tab = FindTab(view);
             var core = view.CoreWebView2;
@@ -60,7 +60,7 @@ namespace TrayChrome
             };
         }
 
-        private BrowserTab FindTab(WebView2 view)
+        private BrowserTab FindTab(WebView2CompositionControl view)
         {
             foreach (var tab in tabs)
                 if (tab.View == view) return tab;

@@ -18,6 +18,9 @@ namespace TrayChrome
         private MainWindow? mainWindow;
         private App? app;
         private bool updatingZoomInput;
+        private bool opacityPreviewed;
+        private bool updatingOpacitySlider;
+        private readonly OpacitySliderGesture opacityGesture;
 
         private void MainWindow_BrowserZoomChanged(object sender, EventArgs e)
         {
@@ -57,6 +60,7 @@ namespace TrayChrome
         {
             AppTheme.EnsureInitialized();
             InitializeComponent();
+            opacityGesture = new OpacitySliderGesture(OpacitySettingsSlider);
 
             // 显示当前版本
             VersionText.Text = CurrentVersion;
@@ -100,6 +104,8 @@ namespace TrayChrome
             
             // 加载当前设置到UI
             LoadSettingsToUI();
+            UpdateOpacitySlider();
+            OpacitySettingsSlider.ValueChanged += OpacitySettingsSlider_ValueChanged;
             
             // 设置数据绑定
             SetupDataBinding();
@@ -113,6 +119,13 @@ namespace TrayChrome
             {
                 mainWindow.BrowserZoomChanged += MainWindow_BrowserZoomChanged;
                 Closed += (_, _) => mainWindow.BrowserZoomChanged -= MainWindow_BrowserZoomChanged;
+                mainWindow.WindowOpacityChanged += MainWindow_WindowOpacityChanged;
+                Closed += (_, _) =>
+                {
+                    mainWindow.WindowOpacityChanged -= MainWindow_WindowOpacityChanged;
+                    if (opacityPreviewed && mainWindow.Opacity == OpacitySettingsSlider.Value / 100)
+                        mainWindow.PreviewWindowOpacity(mainWindow.WindowOpacity);
+                };
             }
             
             // 加载当前图标设置
@@ -123,6 +136,33 @@ namespace TrayChrome
         {
             foreach (var option in ToolbarLayoutOptions.Children.OfType<CheckBox>())
                 option.IsChecked = ToolbarLayout.DefaultItems.Contains((string)option.Tag);
+        }
+
+        private void UpdateOpacitySlider(double? factor = null)
+        {
+            updatingOpacitySlider = true;
+            OpacitySettingsSlider.Value = Math.Round((factor ?? mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity) * 100);
+            updatingOpacitySlider = false;
+        }
+
+        private void MainWindow_WindowOpacityChanged(object sender, EventArgs e)
+        {
+            if (!opacityPreviewed) UpdateOpacitySlider();
+        }
+
+        private void OpacitySettingsSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingOpacitySlider) return;
+            if (e.NewValue == 0)
+            {
+                double restoreFactor = opacityGesture.EndAtZero(e.OldValue);
+                UpdateOpacitySlider(restoreFactor);
+                opacityPreviewed = restoreFactor != (mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity);
+                mainWindow?.HideAtWindowOpacity(restoreFactor);
+                return;
+            }
+            opacityPreviewed = true;
+            mainWindow?.PreviewWindowOpacity(e.NewValue / 100);
         }
 
         private void HideBottomToolbar_Click(object sender, RoutedEventArgs e)
@@ -485,7 +525,10 @@ namespace TrayChrome
                 }
 
                 // 保存设置到文件
-                SaveSettingsToFile();
+                double? opacity = opacityPreviewed ? OpacitySettingsSlider.Value / 100 : null;
+                SaveSettingsToFile(opacity);
+                if (opacity.HasValue) mainWindow?.ApplySavedWindowOpacity(opacity.Value);
+                opacityPreviewed = false;
 
                 // 更新原始设置对象（用于同步）
                 CopySettings(originalSettings, currentSettings);
@@ -507,29 +550,11 @@ namespace TrayChrome
             Close();
         }
 
-        private void SaveSettingsToFile()
+        private void SaveSettingsToFile(double? opacity)
         {
-            try
-            {
-                string settingsFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
-                string directory = Path.GetDirectoryName(settingsFilePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var options = new System.Text.Json.JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                string json = System.Text.Json.JsonSerializer.Serialize(currentSettings, options);
-                File.WriteAllText(settingsFilePath, json);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"保存设置文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            string settingsFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
+            currentSettings.WindowOpacity = opacity ?? mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity;
+            currentSettings.SaveToFile(settingsFilePath, opacity);
         }
 
         private void CopySettings(AppSettings target, AppSettings source)
@@ -555,6 +580,7 @@ namespace TrayChrome
             target.ProxyServer = source.ProxyServer;
             target.EnableRoundedCorners = source.EnableRoundedCorners;
             target.CornerRadiusPx = source.CornerRadiusPx;
+            target.WindowOpacity = source.WindowOpacity;
         }
 
         private void OpenBookmarkManager_Click(object sender, RoutedEventArgs e)

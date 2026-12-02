@@ -229,7 +229,7 @@
                     <StackPanel Name="TabHeaders" Orientation="Horizontal"/>
                 </ScrollViewer>
             </DockPanel>
-            <!-- WebView2 是原生窗口，WPF 控件无法覆盖在网页上，查找栏单独占一行 -->
+            <!-- 查找栏单独占一行 -->
             <Border Grid.Row="1" Name="FindBar" Visibility="Collapsed"
                     Background="{Binding Background, ElementName=TopToolbar}"
                     BorderBrush="{Binding BorderBrush, ElementName=TopToolbar}" BorderThickness="0,0,0,1">
@@ -273,8 +273,16 @@
                 </StackPanel>
             </Border>
             <Grid Grid.Row="2" Name="BrowserHost">
-                <wv2:WebView2 Name="webView"/>
+                <wv2:WebView2CompositionControl Name="webView"/>
             </Grid>
+            <Border Grid.Row="2" Name="BrowserLinkStatus" Visibility="Collapsed"
+                    HorizontalAlignment="Left" VerticalAlignment="Bottom" IsHitTestVisible="False"
+                    Background="{Binding Background, ElementName=TopToolbar}"
+                    BorderBrush="{Binding BorderBrush, ElementName=TopToolbar}"
+                    BorderThickness="0,1,1,0" CornerRadius="0,4,0,0" Padding="6,3">
+                <TextBlock Name="BrowserLinkStatusText" TextTrimming="CharacterEllipsis" FontSize="12"
+                           Foreground="{Binding Foreground, ElementName=AddressBar}"/>
+            </Border>
         </Grid>
         
         <!-- 底部功能按钮栏 -->
@@ -347,6 +355,7 @@
                             <MenuItem Name="HistoryMenuItem" Header="历史记录" Click="HistoryButton_Click"/>
                             <MenuItem Name="PinMenuItem" Header="窗口置顶" IsCheckable="True" Click="TopMostButton_Click"/>
                             <MenuItem Name="ZoomMenuItem" Header="缩放" Click="ZoomButton_Click"/>
+                            <MenuItem Name="OpacityMenuItem" Header="窗口透明度" Click="OpacityButton_Click"/>
                             <MenuItem Name="OpenBrowserMenuItem" Header="用默认浏览器打开" Click="PopupButton_Click"/>
                             <MenuItem Name="UserAgentMenuItem" Header="手机 UA" IsCheckable="True" Click="UAButton_Click"/>
                             <MenuItem Name="DarkModeMenuItem" Header="暗色模式" IsCheckable="True" Click="DarkModeButton_Click"/>
@@ -444,6 +453,31 @@
                 </Popup>
 
                 
+                <Button Name="OpacityButton" ToolTip="窗口透明度" AutomationProperties.Name="窗口透明度"
+                        Style="{StaticResource ToolbarButtonStyle}" Click="OpacityButton_Click">
+                    <Viewbox Width="14" Height="14">
+                        <Path Width="16" Height="16" Stroke="{Binding Foreground, ElementName=OpacityButton}"
+                              StrokeThickness="1.25" StrokeLineJoin="Round"
+                              Data="M 8,1 C 6,4 2.5,7.3 2.5,10 A 5.5,5.5 0 0 0 13.5,10 C 13.5,7.3 10,4 8,1 Z M 8,5 L 8,13"/>
+                    </Viewbox>
+                </Button>
+                <Popup Name="OpacityPopup" Placement="Top" StaysOpen="False" AllowsTransparency="True"
+                       Closed="OpacityPopup_Closed">
+                    <Border Background="{Binding Background, ElementName=BottomToolbar}"
+                            BorderBrush="{Binding BorderBrush, ElementName=BottomToolbar}"
+                            BorderThickness="1" CornerRadius="6" Padding="10">
+                        <StackPanel Width="190">
+                            <TextBlock Text="{Binding Value, ElementName=OpacityQuickSlider, StringFormat='不透明度 {0:F0}%'}"
+                                       Foreground="{Binding Foreground, ElementName=AddressBar}"/>
+                            <Slider Name="OpacityQuickSlider" Minimum="0" Maximum="100" SmallChange="1"
+                                    LargeChange="10" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    AutomationProperties.Name="窗口不透明度"
+                                    ValueChanged="OpacityQuickSlider_ValueChanged" KeyDown="OpacityQuickSlider_KeyDown"/>
+                            <TextBlock Text="0% 收起窗口" Foreground="{Binding Foreground, ElementName=AddressBar}"/>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
                 <!-- 窗口调整按钮 ↘ -->
                 <Label Grid.Column="8" Name="ResizeButton" Content=""
                        Background="Transparent" Foreground="White"

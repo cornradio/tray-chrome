@@ -96,6 +96,7 @@ namespace TrayChrome
         {
             AppTheme.EnsureInitialized();
             InitializeComponent();
+            quickOpacityGesture = new OpacitySliderGesture(OpacityQuickSlider);
             LoadSettings();
             
             // 应用自定义窗口大小（如果提供）
@@ -359,6 +360,7 @@ namespace TrayChrome
                     }
                 };
                 TrackPageLoading(view);
+                TrackBrowserLinkStatus(view);
                 webView.CoreWebView2.SourceChanged += (s, e) => { RefreshTabTitle(view); if (view == webView) CoreWebView2_SourceChanged(s, e); };
                 
                 // 监听文档标题变化事件
@@ -882,7 +884,7 @@ namespace TrayChrome
                  {
                      CloseButton, BackButton, ForwardButton, RefreshButton, BookmarkButton,
                      MoreButton, TopMoreButton, SettingsButton, HistoryButton, TopMostButton, SearchButton, ZoomButton, ZoomOutButton, ZoomInButton,
-                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton
+                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton, OpacityButton
                  };
                  
                  // 创建新的样式，根据暗色/亮色模式设置不同的悬停和按下颜色
@@ -980,12 +982,11 @@ namespace TrayChrome
             MainBorder.BorderThickness = new Thickness(0);
             MainBorder.BorderBrush = null;
 
-            // 裁剪内容到圆角，保证 WPF 元素（工具栏等）四周呈现圆角
+            // 网页和工具栏共用 WPF 圆角裁剪。
             MainContentGrid.Clip = (radius > 0 && MainContentGrid.ActualWidth > 0 && MainContentGrid.ActualHeight > 0)
                 ? new RectangleGeometry(new Rect(0, 0, MainContentGrid.ActualWidth, MainContentGrid.ActualHeight), radius, radius)
                 : null;
 
-            ApplyBrowserCorners(radius);
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)
@@ -1361,6 +1362,7 @@ namespace TrayChrome
 
         public void HideWithAnimation()
         {
+            OpacityPopup.IsOpen = false;
             (Application.Current as App)?.WriteDiagnostic("HideWithAnimation started");
             // 先清除可能残留的动画，确保读取到正确的当前位置
             BeginAnimation(TopProperty, null);
@@ -1627,12 +1629,12 @@ namespace TrayChrome
                 
                 if (File.Exists(settingsFilePath))
                 {
-                    var json = File.ReadAllText(settingsFilePath);
-                    appSettings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                    appSettings = AppSettings.LoadFromFile(settingsFilePath) ?? new AppSettings();
                 }
                 
                 // 应用设置
                 appSettings.NormalizeWindowSize();
+                PreviewWindowOpacity(appSettings.WindowOpacity);
                 currentZoomFactor = appSettings.ZoomFactor;
                 isMobileUA = appSettings.IsMobileUA;
                 this.Width = appSettings.WindowWidth;
@@ -1779,13 +1781,7 @@ namespace TrayChrome
                 appSettings.AdAllowRules = adBlocker.AllowRules;
                 ApplyTabSettings();
                 
-                var options = new JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                var json = JsonSerializer.Serialize(appSettings, options);
-                File.WriteAllText(settingsFilePath, json);
+                appSettings.SaveToFile(settingsFilePath);
             }
             catch (Exception ex)
             {
@@ -2197,7 +2193,7 @@ namespace TrayChrome
                     await Task.Delay(1000);
                     
                     // 6. 创建新实例并放回原位
-                    webView = new Microsoft.Web.WebView2.Wpf.WebView2();
+                    webView = new Microsoft.Web.WebView2.Wpf.WebView2CompositionControl();
                     activeTab.View = webView;
                     activeTab.DesktopUserAgent = null;
                     var replacementTab = activeTab;
@@ -2481,7 +2477,7 @@ namespace TrayChrome
         public List<Bookmark> Children { get; set; } = new();
     }
 
-    public class AppSettings
+    public partial class AppSettings
     {
         public void NormalizeWindowSize()
         {

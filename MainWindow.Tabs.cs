@@ -14,7 +14,7 @@ namespace TrayChrome
     {
         private sealed class BrowserTab
         {
-            public WebView2 View { get; set; }
+            public WebView2CompositionControl View { get; set; }
             public string DesktopUserAgent { get; set; }
             public string Url { get; set; }
             public double ZoomFactor { get; set; }
@@ -82,7 +82,7 @@ namespace TrayChrome
             BrowserZoomChanged?.Invoke(this, EventArgs.Empty);
         }
 
-        private void RegisterTab(WebView2 view, string url)
+        private void RegisterTab(WebView2CompositionControl view, string url)
         {
             double zoom = ReadSiteZoom(url);
             view.ZoomFactor = zoom;
@@ -277,7 +277,7 @@ namespace TrayChrome
             }
             url = string.IsNullOrWhiteSpace(url) ? appSettings.HomePage : url;
             var previousTab = activeTab;
-            var view = new WebView2 { ZoomFactor = currentZoomFactor };
+            var view = new WebView2CompositionControl { ZoomFactor = currentZoomFactor };
             BrowserHost.Children.Add(view);
             RegisterTab(view, url);
             var tab = tabs.Last();
@@ -342,7 +342,7 @@ namespace TrayChrome
                 int index = BrowserHost.Children.IndexOf(failedView);
                 BrowserHost.Children.Remove(failedView);
                 failedView.Dispose();
-                var replacement = new WebView2 { ZoomFactor = tab.ZoomFactor };
+                var replacement = new WebView2CompositionControl { ZoomFactor = tab.ZoomFactor };
                 replacement.IsVisibleChanged += (_, _) => RefreshPagePresentation(tab);
                 replacement.SizeChanged += (_, _) =>
                     Dispatcher.BeginInvoke(new Action(ApplyRoundedCorners), System.Windows.Threading.DispatcherPriority.Loaded);
@@ -445,7 +445,7 @@ namespace TrayChrome
             }
         }
 
-        private void RefreshTabTitle(WebView2 view)
+        private void RefreshTabTitle(WebView2CompositionControl view)
         {
             var tab = tabs.FirstOrDefault(item => item.View == view);
             if (tab == null) return;

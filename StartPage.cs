@@ -18,7 +18,7 @@ namespace TrayChrome
 
     public partial class MainWindow
     {
-        private void InitializeStartPage(WebView2 view)
+        private void InitializeStartPage(WebView2CompositionControl view)
         {
             var core = view.CoreWebView2;
             core.AddWebResourceRequestedFilter("https://traychrome.invalid/*", CoreWebView2WebResourceContext.All);

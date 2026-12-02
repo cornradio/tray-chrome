@@ -18,6 +18,7 @@ namespace TrayChrome
             ("history", "历史记录", "HistoryButton", "HistoryMenuItem"),
             ("pin", "置顶", "TopMostButton", "PinMenuItem"),
             ("zoom", "缩放", "ZoomButton", "ZoomMenuItem"),
+            ("opacity", "窗口透明度", "OpacityButton", "OpacityMenuItem"),
             ("browser", "用默认浏览器打开", "OpenBrowserButton", "OpenBrowserMenuItem"),
             ("ua", "用户代理（UA）", "UserAgentButton", "UserAgentMenuItem"),
             ("theme", "黑白模式", "ThemeButton", "DarkModeMenuItem"),
@@ -45,6 +46,7 @@ namespace TrayChrome
         private void ApplyToolbarLayout()
         {
             ZoomPopup.IsOpen = false;
+            OpacityPopup.IsOpen = false;
             MoreContextMenu.IsOpen = false;
             var selected = new HashSet<string>(appSettings.BottomToolbarItems ?? ToolbarLayout.DefaultItems);
             BottomToolbarGrid.ColumnDefinitions.Clear();
