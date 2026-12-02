@@ -265,8 +265,8 @@
                                     <Label Grid.Column="0" Content="显示 / 隐藏" VerticalAlignment="Center"/>
                                     <TextBox Grid.Column="1" Name="HotKeyTextBox" 
                                              ToolTip="格式：alt + x 或 ctrl + shift + x"/>
-                                    <Label Grid.Row="1" Grid.Column="0" Content="锁定 / 解锁" VerticalAlignment="Center" Margin="0,6,0,0"/>
-                                    <TextBox Grid.Row="1" Grid.Column="1" Name="WindowLockHotkeyTextBox" Margin="0,6,0,0"
+                                    <Label Grid.Row="1" Grid.Column="0" Content="锁定 / 解锁" VerticalAlignment="Center"/>
+                                    <TextBox Grid.Row="1" Grid.Column="1" Name="WindowLockHotkeyTextBox"
                                              AutomationProperties.Name="锁定 / 解锁快捷键" ToolTip="例如 Ctrl + Shift + F9，留空可关闭锁定快捷键"/>
                                 </Grid>
 
