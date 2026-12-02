@@ -188,9 +188,9 @@
                             </StackPanel>
                         </GroupBox>
                         
-                        <GroupBox Header="用户代理">
+                        <GroupBox Header="浏览模式">
                             <StackPanel>
-                                <RadioButton Name="MobileUARadio" Content="移动设备 (手机)" IsChecked="{Binding IsMobileUA}" Margin="5"/>
+                                <RadioButton Name="MobileUARadio" Content="手机（模拟触摸操作）" Margin="5"/>
                                 <RadioButton Name="DesktopUARadio" Content="桌面设备 (PC)" Margin="5"/>
                             </StackPanel>
                         </GroupBox>

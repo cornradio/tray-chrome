@@ -357,7 +357,7 @@
                             <MenuItem Name="ZoomMenuItem" Header="缩放" Click="ZoomButton_Click"/>
                             <MenuItem Name="OpacityMenuItem" Header="窗口透明度" Click="OpacityButton_Click"/>
                             <MenuItem Name="OpenBrowserMenuItem" Header="用默认浏览器打开" Click="PopupButton_Click"/>
-                            <MenuItem Name="UserAgentMenuItem" Header="手机 UA" IsCheckable="True" Click="UAButton_Click"/>
+                            <MenuItem Name="UserAgentMenuItem" Header="手机模式" IsCheckable="True" Click="UAButton_Click"/>
                             <MenuItem Name="DarkModeMenuItem" Header="暗色模式" IsCheckable="True" Click="DarkModeButton_Click"/>
                             <MenuItem Name="ProxyMenuItem" Header="代理">
                                 <MenuItem Header="启用代理" Click="ProxyToggle_Click" IsCheckable="True" Name="ProxyToggleMenuItem2"/>
@@ -388,7 +388,7 @@
                     </Viewbox>
                 </Button>
                 <Button Name="UserAgentButton" Visibility="Collapsed"
-                        Style="{StaticResource ToolbarButtonStyle}" Click="UAButton_Click" ToolTip="切换手机 / 桌面 UA">
+                        Style="{StaticResource ToolbarButtonStyle}" Click="UAButton_Click" ToolTip="切换手机 / 桌面模式">
                     <Viewbox Width="14" Height="14">
                         <Path Name="UserAgentIcon" Width="16" Height="16" Stroke="{Binding Foreground, ElementName=UserAgentButton}"
                               StrokeThickness="1.25" StrokeLineJoin="Round"/>

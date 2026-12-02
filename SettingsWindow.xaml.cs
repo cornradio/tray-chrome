@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -20,6 +21,7 @@ namespace TrayChrome
         private bool updatingZoomInput;
         private bool opacityPreviewed;
         private bool updatingOpacitySlider;
+        private bool applyingSettings;
         private readonly OpacitySliderGesture opacityGesture;
 
         private void MainWindow_BrowserZoomChanged(object sender, EventArgs e)
@@ -82,7 +84,7 @@ namespace TrayChrome
                 ZoomFactor = mainWindow?.BrowserZoomFactor ?? settings.ZoomFactor,
                 BottomToolbarItems = new List<string>(settings.BottomToolbarItems ?? ToolbarLayout.DefaultItems),
                 HomePage = settings.HomePage,
-                IsMobileUA = settings.IsMobileUA,
+                IsMobileUA = mainWindow?.IsMobileMode ?? settings.IsMobileUA,
                 WindowWidth = settings.WindowWidth,
                 WindowHeight = settings.WindowHeight,
                 WindowLeft = settings.WindowLeft,
@@ -385,21 +387,23 @@ namespace TrayChrome
             }
         }
 
-        private void OkButton_Click(object sender, RoutedEventArgs e)
+        private async void OkButton_Click(object sender, RoutedEventArgs e)
         {
-            if (SaveAndApplyChanges())
+            if (await SaveAndApplyChangesAsync())
             {
                 Close();
             }
         }
 
-        private void ApplyButton_Click(object sender, RoutedEventArgs e)
+        private async void ApplyButton_Click(object sender, RoutedEventArgs e)
         {
-            SaveAndApplyChanges();
+            await SaveAndApplyChangesAsync();
         }
 
-        private bool SaveAndApplyChanges()
+        private async Task<bool> SaveAndApplyChangesAsync()
         {
+            if (applyingSettings) return false;
+            applyingSettings = true;
             try
             {
                 if (!ZoomPercentage.TryParse(ZoomPercentTextBox.Text, out double zoom))
@@ -480,7 +484,7 @@ namespace TrayChrome
                 // 应用设置到主窗口
                 if (mainWindow != null)
                 {
-                    mainWindow.ApplySettings(currentSettings);
+                    await mainWindow.ApplySettingsAsync(currentSettings);
                 }
 
                 // 应用图标设置
@@ -541,6 +545,10 @@ namespace TrayChrome
             {
                 MessageBox.Show($"保存设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
+            }
+            finally
+            {
+                applyingSettings = false;
             }
         }
 

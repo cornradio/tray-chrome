@@ -323,9 +323,6 @@ namespace TrayChrome
                 // 优化WebView2设置以减少内存占用
                 var settings = webView.CoreWebView2.Settings;
                 
-                // 设置用户代理
-                ApplyTabUserAgent(tabs.Single(tab => tab.View == view));
-                
                 // 启用开发者工具
                 settings.AreDevToolsEnabled = true;
                 
@@ -407,7 +404,16 @@ namespace TrayChrome
                     ? startupUrl 
                     : appSettings.HomePage;
                 
-                webView.CoreWebView2.Navigate(urlToNavigate);
+                await browserInputLock.WaitAsync();
+                try
+                {
+                    if (isMobileUA) await ApplyTabBrowserModeAsync(tabs.Single(tab => tab.View == view), true);
+                    view.CoreWebView2.Navigate(urlToNavigate);
+                }
+                finally
+                {
+                    browserInputLock.Release();
+                }
                 if (!(AddressBar.IsKeyboardFocused && addressBarEdited)) SetAddressBarText(urlToNavigate);
                 _ = Dispatcher.BeginInvoke(new Action(ApplyRoundedCorners), System.Windows.Threading.DispatcherPriority.Loaded);
                 return true;
@@ -1184,9 +1190,18 @@ namespace TrayChrome
             BookmarkContextMenu.IsOpen = true;
         }
 
-        private void UAButton_Click(object sender, RoutedEventArgs e)
+        private async void UAButton_Click(object sender, RoutedEventArgs e)
         {
-            ToggleUserAgent();
+            try
+            {
+                await SetBrowserModeAsync(!isMobileUA);
+                SaveSettings();
+            }
+            catch (Exception ex)
+            {
+                (Application.Current as App)?.WriteDiagnostic("Changing browser mode failed", ex);
+                MessageBox.Show(this, $"切换浏览模式失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         
         private void DarkModeButton_Click(object sender, RoutedEventArgs e)
@@ -1838,20 +1853,6 @@ namespace TrayChrome
             (Application.Current as App)?.OpenBookmarkManager();
         }
 
-        private void ToggleUserAgent()
-        {
-            if (webView.CoreWebView2 != null)
-            {
-                isMobileUA = !isMobileUA;
-                foreach (var tab in tabs)
-                    if (tab.View.CoreWebView2 != null) ApplyTabUserAgent(tab);
-                
-                // 刷新当前页面以应用新的用户代理
-                UpdateToolbarIcons();
-                webView.CoreWebView2.Reload();
-            }
-        }
-        
         private void ZoomIn_Click(object sender, RoutedEventArgs e)
         {
             SetBrowserZoom(Math.Min(3.0, Math.Round(currentZoomFactor + 0.1, 2)));
@@ -2249,8 +2250,9 @@ namespace TrayChrome
         
         public bool IsAdBlockEnabled => adBlocker.IsEnabled;
         
-        public void ApplySettings(AppSettings settings)
+        public async Task ApplySettingsAsync(AppSettings settings)
         {
+            await SetBrowserModeAsync(settings.IsMobileUA);
             try
             {
                 settings.NormalizeWindowSize();
@@ -2260,13 +2262,6 @@ namespace TrayChrome
                 appSettings.WindowHeight = settings.WindowHeight;
                 // 应用缩放
                 SetBrowserZoom(settings.ZoomFactor);
-                
-                // 应用UA
-                isMobileUA = settings.IsMobileUA;
-                if (webView?.CoreWebView2 != null)
-                {
-                    ApplyTabUserAgent(activeTab);
-                }
                 
                 // 应用暗色模式
                 isDarkMode = settings.IsDarkMode;
