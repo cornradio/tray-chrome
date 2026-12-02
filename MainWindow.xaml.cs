@@ -160,6 +160,7 @@ namespace TrayChrome
             this.Closing += (sender, e) => 
             {
                 StopMemoryCleanupTimer();
+                RestoreBrowserInputWindowStyles();
                 SaveSettings();
             };
             this.Closed += (_, _) =>
