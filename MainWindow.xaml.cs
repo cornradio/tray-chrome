@@ -23,20 +23,10 @@ namespace TrayChrome
         public string Url { get; set; } = string.Empty;
     }
 
-    public partial class MainWindow : Window
+    public partial class MainWindow : UserControl
     {
         // Windows API 常量
-        private const int WM_NCHITTEST = 0x84;
-        private const int HTCLIENT = 1;
         private const int HTCAPTION = 2;
-        private const int HTLEFT = 10;
-        private const int HTRIGHT = 11;
-        private const int HTTOP = 12;
-        private const int HTTOPLEFT = 13;
-        private const int HTTOPRIGHT = 14;
-        private const int HTBOTTOM = 15;
-        private const int HTBOTTOMLEFT = 16;
-        private const int HTBOTTOMRIGHT = 17;
         private const int WM_NCLBUTTONDOWN = 0xA1;
         private const int VK_LBUTTON = 0x01;
         private const int VK_MENU = 0x12;
@@ -96,7 +86,17 @@ namespace TrayChrome
         {
             AppTheme.EnsureInitialized();
             InitializeComponent();
+            host = new BrowserWindowHost(this);
+            _ = host.Handle;
+            quickOpacityGesture = new OpacitySliderGesture(OpacityQuickSlider);
             LoadSettings();
+            host.VisibleChanged += (_, _) =>
+            {
+                if (IsVisible) RestoreHotkeyMediaMute();
+                else BrowserLinkStatus.IsOpen = false;
+            };
+            host.Move += (_, _) => BrowserLinkStatus.IsOpen = false;
+            host.Resize += (_, _) => { if (WindowState == WindowState.Minimized) Hide(); };
             
             // 应用自定义窗口大小（如果提供）
             if (customWidth.HasValue && customHeight.HasValue)
@@ -155,19 +155,25 @@ namespace TrayChrome
             DragButton.MouseLeftButtonDown += DragButton_MouseLeftButtonDown;
             
             // 窗口关闭时保存设置并清理资源
-            this.Closing += (sender, e) => 
+            host.FormClosing += (_, _) =>
             {
                 StopMemoryCleanupTimer();
+                RestoreBrowserInputWindowStyles();
                 SaveSettings();
             };
-            this.Closed += (_, _) =>
+            host.FormClosed += (_, _) =>
             {
+                hostClosed = true;
                 historyWindow?.Close();
-                foreach (var tab in tabs) tab.View.Dispose();
+                foreach (var tab in tabs)
+                {
+                    tab.PaintMessage = null;
+                    tab.View.Dispose();
+                }
+                hostIcon?.Dispose();
+                if (!closingFromApp) Application.Current?.Shutdown();
             };
             
-            // 启用窗口边缘调整大小功能
-            this.SourceInitialized += MainWindow_SourceInitialized;
             
             // 初始化托盘提示
             UpdateTrayTooltip();
@@ -178,7 +184,7 @@ namespace TrayChrome
             UpdateUIAppearance(isDarkMode);
 
             ApplyToolbarLayout();
-            Activated += (_, _) =>
+            host.Activated += (_, _) =>
             {
                 if (activeTab != null && SiteZoomStore.Site(activeTab.View.Source?.AbsoluteUri ?? activeTab.Url) != null)
                     ApplyNavigationZoom(activeTab.View, activeTab.View.Source?.AbsoluteUri ?? activeTab.Url);
@@ -274,11 +280,10 @@ namespace TrayChrome
 
         private void Window_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
         {
-            if (isSuperMinimalMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
+            if (!IsWindowLocked && isSuperMinimalMode && Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
             {
                 e.Handled = true;
-                BeginAnimation(TopProperty, null);
-                BeginAnimation(LeftProperty, null);
+                StopPositionAnimation();
                 DragMove();
                 RememberVisiblePosition();
             }
@@ -320,10 +325,10 @@ namespace TrayChrome
                 }
                 
                 // 优化WebView2设置以减少内存占用
-                var settings = webView.CoreWebView2.Settings;
-                
-                // 设置用户代理
-                ApplyTabUserAgent(tabs.Single(tab => tab.View == view));
+                var core = view.CoreWebView2;
+                var browserTab = tabs.Single(tab => tab.View == view);
+                var settings = core.Settings;
+                if (mediaMutedForHotkeyHide) MuteTabForHotkeyHide(browserTab, core);
                 
                 // 启用开发者工具
                 settings.AreDevToolsEnabled = true;
@@ -345,6 +350,7 @@ namespace TrayChrome
                     ApplyNavigationZoom(view, e.Uri);
                     UserScriptNavigationStarting(view, e);
                 };
+                core.DOMContentLoaded += (_, _) => _ = UpdateMobilePageZoomAsync(browserTab);
                 webView.CoreWebView2.NavigationCompleted += async (s, e) =>
                 {
                     if (view == webView) CoreWebView2_NavigationCompleted(s, e);
@@ -359,6 +365,7 @@ namespace TrayChrome
                     }
                 };
                 TrackPageLoading(view);
+                TrackBrowserLinkStatus(view);
                 webView.CoreWebView2.SourceChanged += (s, e) => { RefreshTabTitle(view); if (view == webView) CoreWebView2_SourceChanged(s, e); };
                 
                 // 监听文档标题变化事件
@@ -374,23 +381,22 @@ namespace TrayChrome
                 webView.CoreWebView2.FrameCreated += (_, args) =>
                 {
                     var frame = args.Frame;
-                    var owner = tabs.Single(tab => tab.View == view);
-                    var frames = owner.Frames;
-                    frames.Add(frame);
+                    browserTab.Frames.Add(frame);
                     frame.Destroyed += (_, _) =>
                     {
-                        frames.Remove(frame);
-                        owner.ScriptMenus.RemoveAll(command => command.Owner == frame);
+                        browserTab.Frames.Remove(frame);
+                        browserTab.ScriptMenus.RemoveAll(command => command.Owner == frame);
                     };
                     frame.WebMessageReceived += (_, message) =>
                     {
                         if (HandleUserScriptMessage(view, message, frame)) return;
                         if (view == webView) HandleBrowserDrag(message.WebMessageAsJson);
                     };
+                    TrackNestedMediaFrames(browserTab, frame);
                 };
                 webView.KeyDown += Window_PreviewKeyDown;
                 await UpdateBrowserDragAsync();
-                await ApplyUserScriptsAsync(tabs.Single(tab => tab.View == view));
+                await ApplyUserScriptsAsync(browserTab);
                 
                 // 初始化广告拦截器（在 CoreWebView2 准备好后）
                 InitializeStartPage(view);
@@ -405,7 +411,16 @@ namespace TrayChrome
                     ? startupUrl 
                     : appSettings.HomePage;
                 
-                webView.CoreWebView2.Navigate(urlToNavigate);
+                await browserInputLock.WaitAsync();
+                try
+                {
+                    if (isMobileUA) await ApplyTabBrowserModeAsync(browserTab, true);
+                    core.Navigate(urlToNavigate);
+                }
+                finally
+                {
+                    browserInputLock.Release();
+                }
                 if (!(AddressBar.IsKeyboardFocused && addressBarEdited)) SetAddressBarText(urlToNavigate);
                 _ = Dispatcher.BeginInvoke(new Action(ApplyRoundedCorners), System.Windows.Threading.DispatcherPriority.Loaded);
                 return true;
@@ -456,7 +471,7 @@ namespace TrayChrome
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 // WebView2 owns the mouse input; WPF's cached button state can be stale.
-                if (!isSuperMinimalMode || !IsVisible || WindowState != WindowState.Normal
+                if (IsWindowLocked || !isSuperMinimalMode || !IsVisible || WindowState != WindowState.Normal
                    || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) == 0
                    || (GetAsyncKeyState(VK_MENU) & 0x8000) == 0) return;
                 if (!GetCursorPos(out var cursor))
@@ -464,9 +479,8 @@ namespace TrayChrome
                    (Application.Current as App)?.WriteDiagnostic("Browser Alt-drag: unable to read cursor position.");
                    return;
                 }
-                BeginAnimation(TopProperty, null);
-                BeginAnimation(LeftProperty, null);
-                var handle = new WindowInteropHelper(this).Handle;
+                StopPositionAnimation();
+                var handle = Handle;
                 var coordinates = new IntPtr(unchecked((int)((cursor.X & 0xFFFF) | ((cursor.Y & 0xFFFF) << 16))));
                 ReleaseCapture();
                 (Application.Current as App)?.WriteDiagnostic("Browser Alt-drag started.");
@@ -882,7 +896,7 @@ namespace TrayChrome
                  {
                      CloseButton, BackButton, ForwardButton, RefreshButton, BookmarkButton,
                      MoreButton, TopMoreButton, SettingsButton, HistoryButton, TopMostButton, SearchButton, ZoomButton, ZoomOutButton, ZoomInButton,
-                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton
+                     OpenBrowserButton, UserAgentButton, ThemeButton, ProxyButton, OpacityButton, LockModeButton
                  };
                  
                  // 创建新的样式，根据暗色/亮色模式设置不同的悬停和按下颜色
@@ -951,6 +965,7 @@ namespace TrayChrome
                  }
                  UpdateTopMostButtonAppearance();
                  UpdateToolbarIcons();
+                 UpdateWindowLockAppearance();
              }
              catch (Exception ex)
              {
@@ -976,16 +991,16 @@ namespace TrayChrome
             double radius = appSettings.EnableRoundedCorners ? appSettings.CornerRadiusPx : 0;
             if (radius < 0) radius = 0;
 
+            host.SetCornerRadius(radius);
             MainBorder.CornerRadius = new CornerRadius(radius);
             MainBorder.BorderThickness = new Thickness(0);
             MainBorder.BorderBrush = null;
 
-            // 裁剪内容到圆角，保证 WPF 元素（工具栏等）四周呈现圆角
+            // 网页和工具栏共用 WPF 圆角裁剪。
             MainContentGrid.Clip = (radius > 0 && MainContentGrid.ActualWidth > 0 && MainContentGrid.ActualHeight > 0)
                 ? new RectangleGeometry(new Rect(0, 0, MainContentGrid.ActualWidth, MainContentGrid.ActualHeight), radius, radius)
                 : null;
 
-            ApplyBrowserCorners(radius);
         }
 
         private void BackButton_Click(object sender, RoutedEventArgs e)
@@ -1183,9 +1198,18 @@ namespace TrayChrome
             BookmarkContextMenu.IsOpen = true;
         }
 
-        private void UAButton_Click(object sender, RoutedEventArgs e)
+        private async void UAButton_Click(object sender, RoutedEventArgs e)
         {
-            ToggleUserAgent();
+            try
+            {
+                await SetBrowserModeAsync(!isMobileUA);
+                SaveSettings();
+            }
+            catch (Exception ex)
+            {
+                (Application.Current as App)?.WriteDiagnostic("Changing browser mode failed", ex);
+                MessageBox.Show($"切换浏览模式失败：{ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         
         private void DarkModeButton_Click(object sender, RoutedEventArgs e)
@@ -1239,29 +1263,6 @@ namespace TrayChrome
             {
                 MessageBox.Show($"导航失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
-        }
-
-        protected override void OnSourceInitialized(EventArgs e)
-        {
-            base.OnSourceInitialized(e);
-            
-            // 如果没有保存的位置，才基于当前屏幕工作区定位
-            if (!hasSavedPosition)
-            {
-                var workingArea = GetCurrentScreenWorkingAreaInWpfUnits();
-                Left = workingArea.Right - Width - 20;
-                Top = workingArea.Bottom - Height - 20;
-            }
-        }
-
-        // 防止窗口在任务栏显示
-        protected override void OnStateChanged(EventArgs e)
-        {
-            if (WindowState == WindowState.Minimized)
-            {
-                Hide();
-            }
-            base.OnStateChanged(e);
         }
 
         // 自定义流畅的缓动函数，专为高刷新率屏幕优化
@@ -1324,8 +1325,7 @@ namespace TrayChrome
             targetTop = Math.Max(minTop, Math.Min(targetTop, maxTop));
 
             // 先清除可能残留的动画，避免旧动画值覆盖位置
-            BeginAnimation(TopProperty, null);
-            BeginAnimation(LeftProperty, null);
+            StopPositionAnimation();
 
             Left = targetLeft;
 
@@ -1353,18 +1353,18 @@ namespace TrayChrome
             };
             animation.Completed += (s, e) =>
             {
-                BeginAnimation(TopProperty, null);
+                StopPositionAnimation();
                 Top = targetTop;
             };
-            BeginAnimation(TopProperty, animation);
+            BeginAnimation(AnimatedTopProperty, animation);
         }
 
         public void HideWithAnimation()
         {
+            OpacityPopup.IsOpen = false;
             (Application.Current as App)?.WriteDiagnostic("HideWithAnimation started");
             // 先清除可能残留的动画，确保读取到正确的当前位置
-            BeginAnimation(TopProperty, null);
-            BeginAnimation(LeftProperty, null);
+            StopPositionAnimation();
 
             // 记住当前可见位置，供下次显示时恢复
             RememberVisiblePosition();
@@ -1388,10 +1388,10 @@ namespace TrayChrome
             };
             animation.Completed += (s, e) =>
             {
-                BeginAnimation(TopProperty, null);
+                StopPositionAnimation();
                 Hide();
             };
-            BeginAnimation(TopProperty, animation);
+            BeginAnimation(AnimatedTopProperty, animation);
         }
 
         private void RememberVisiblePosition()
@@ -1410,10 +1410,7 @@ namespace TrayChrome
             hasSavedPosition = false;
 
             // 停止任何进行中的动画，避免位置/尺寸被动画覆盖
-            BeginAnimation(TopProperty, null);
-            BeginAnimation(LeftProperty, null);
-            BeginAnimation(WidthProperty, null);
-            BeginAnimation(HeightProperty, null);
+            StopPositionAnimation();
 
             WindowState = WindowState.Normal;
             var defaults = new AppSettings();
@@ -1627,12 +1624,12 @@ namespace TrayChrome
                 
                 if (File.Exists(settingsFilePath))
                 {
-                    var json = File.ReadAllText(settingsFilePath);
-                    appSettings = JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                    appSettings = AppSettings.LoadFromFile(settingsFilePath) ?? new AppSettings();
                 }
                 
                 // 应用设置
                 appSettings.NormalizeWindowSize();
+                PreviewWindowOpacity(appSettings.WindowOpacity);
                 currentZoomFactor = appSettings.ZoomFactor;
                 isMobileUA = appSettings.IsMobileUA;
                 this.Width = appSettings.WindowWidth;
@@ -1681,12 +1678,9 @@ namespace TrayChrome
         // 后台启动时在屏幕外以透明、不激活的方式显示一次再立即隐藏，避免实例一直处于未就绪状态。
         public void PrepareHiddenWindow()
         {
-            double left = Left, top = Top, opacity = Opacity;
-            var startupLocation = WindowStartupLocation;
-            bool showActivated = ShowActivated;
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            ShowActivated = false;
-            Opacity = 0;
+            double left = Left, top = Top, opacity = HostOpacity;
+            host.ShowWithoutActivationOnce = true;
+            HostOpacity = 0;
             Left = -32000;
             Top = -32000;
             Show();
@@ -1695,9 +1689,8 @@ namespace TrayChrome
             Top = top;
             // Show 过后 WPF 会把未设置的 Left/Top 填成实际值；记下来以免当成用户位置。
             hiddenPrepareHadNoPosition = !double.IsFinite(left) || !double.IsFinite(top);
-            Opacity = opacity;
-            ShowActivated = showActivated;
-            WindowStartupLocation = startupLocation;
+            HostOpacity = opacity;
+            host.ShowWithoutActivationOnce = false;
         }
 
         public void SetStartupPosition(System.Windows.Point position)
@@ -1748,7 +1741,7 @@ namespace TrayChrome
                 width = Width;
                 height = Height;
             }
-            else if (!RestoreBounds.IsEmpty && RestoreBounds.Width >= MinWidth && RestoreBounds.Height >= MinHeight)
+            else if (!RestoreBounds.IsEmpty && RestoreBounds.Width >= 200 && RestoreBounds.Height >= 150)
             {
                 width = RestoreBounds.Width;
                 height = RestoreBounds.Height;
@@ -1779,13 +1772,7 @@ namespace TrayChrome
                 appSettings.AdAllowRules = adBlocker.AllowRules;
                 ApplyTabSettings();
                 
-                var options = new JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                var json = JsonSerializer.Serialize(appSettings, options);
-                File.WriteAllText(settingsFilePath, json);
+                appSettings.SaveToFile(settingsFilePath);
             }
             catch (Exception ex)
             {
@@ -1842,20 +1829,6 @@ namespace TrayChrome
             (Application.Current as App)?.OpenBookmarkManager();
         }
 
-        private void ToggleUserAgent()
-        {
-            if (webView.CoreWebView2 != null)
-            {
-                isMobileUA = !isMobileUA;
-                foreach (var tab in tabs)
-                    if (tab.View.CoreWebView2 != null) ApplyTabUserAgent(tab);
-                
-                // 刷新当前页面以应用新的用户代理
-                UpdateToolbarIcons();
-                webView.CoreWebView2.Reload();
-            }
-        }
-        
         private void ZoomIn_Click(object sender, RoutedEventArgs e)
         {
             SetBrowserZoom(Math.Min(3.0, Math.Round(currentZoomFactor + 0.1, 2)));
@@ -1902,7 +1875,7 @@ namespace TrayChrome
                     this.Width = newWidth;
                 }
                 
-                if (newHeight >= MinHeight)
+                if (newHeight >= 150)
                 {
                     this.Height = newHeight;
                 }
@@ -1962,7 +1935,7 @@ namespace TrayChrome
                     this.Width = newWidth;
                 }
                 
-                if (newHeight >= MinHeight)
+                if (newHeight >= 150)
                 {
                     this.Height = newHeight;
                 }
@@ -1970,77 +1943,6 @@ namespace TrayChrome
                 // 更新起始点
                 resizeStartPoint = currentPoint;
                 e.Handled = true;
-            }
-        }
-        
-        private void MainWindow_SourceInitialized(object sender, EventArgs e)
-        {
-            var hwndSource = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
-            hwndSource?.AddHook(WndProc);
-        }
-        
-        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
-        {
-            if (msg == WM_NCHITTEST)
-            {
-                long coordinates = lParam.ToInt64();
-                var point = new Point(unchecked((short)(coordinates & 0xFFFF)),
-                    unchecked((short)((coordinates >> 16) & 0xFFFF)));
-                point = PointFromScreen(point);
-                
-                // 外圈阴影边距（MainBorder.Margin）整体作为调整大小区域；网页 HWND 会吞掉其内部的鼠标消息。
-                double resizeBorder = Math.Max(5, MainBorder.Margin.Left);
-                double cornerSize = resizeBorder + 16;
-                
-                // 检查是否在边缘
-                bool onLeft = point.X <= resizeBorder;
-                bool onRight = point.X >= ActualWidth - resizeBorder;
-                bool onTop = point.Y <= resizeBorder;
-                bool onBottom = point.Y >= ActualHeight - resizeBorder;
-                bool nearLeft = point.X <= cornerSize;
-                bool nearRight = point.X >= ActualWidth - cornerSize;
-                bool nearTop = point.Y <= cornerSize;
-                bool nearBottom = point.Y >= ActualHeight - cornerSize;
-
-                // 角落沿两条边各延伸一段，便于抓取
-                if ((onTop && nearLeft) || (onLeft && nearTop)) { handled = true; return new IntPtr(HTTOPLEFT); }
-                if ((onTop && nearRight) || (onRight && nearTop)) { handled = true; return new IntPtr(HTTOPRIGHT); }
-                if ((onBottom && nearLeft) || (onLeft && nearBottom)) { handled = true; return new IntPtr(HTBOTTOMLEFT); }
-                if ((onBottom && nearRight) || (onRight && nearBottom)) { handled = true; return new IntPtr(HTBOTTOMRIGHT); }
-                if (onTop) { handled = true; return new IntPtr(HTTOP); }
-                if (onBottom) { handled = true; return new IntPtr(HTBOTTOM); }
-                if (onLeft) { handled = true; return new IntPtr(HTLEFT); }
-                if (onRight) { handled = true; return new IntPtr(HTRIGHT); }
-            }
-            
-            return IntPtr.Zero;
-        }
-        
-        private Rect GetCurrentScreenWorkingAreaInWpfUnits()
-        {
-            try
-            {
-                var handle = new WindowInteropHelper(this).Handle;
-                var screen = System.Windows.Forms.Screen.FromHandle(handle);
-                var wa = screen.WorkingArea; // 像素坐标
-                
-                var source = PresentationSource.FromVisual(this);
-                if (source?.CompositionTarget != null)
-                {
-                    var transform = source.CompositionTarget.TransformFromDevice;
-                    var topLeft = transform.Transform(new System.Windows.Point(wa.Left, wa.Top));
-                    var bottomRight = transform.Transform(new System.Windows.Point(wa.Right, wa.Bottom));
-                    return new Rect(topLeft, bottomRight);
-                }
-                
-                // 回退：假设96 DPI
-                return new Rect(wa.Left, wa.Top, wa.Width, wa.Height);
-            }
-            catch
-            {
-                // 回退到主屏工作区
-                var wa = SystemParameters.WorkArea;
-                return new Rect(wa.Left, wa.Top, wa.Width, wa.Height);
             }
         }
         
@@ -2180,6 +2082,8 @@ namespace TrayChrome
                     parent.Children.RemoveAt(index);
                     webView.Dispose();
                     activeTab.Frames.Clear();
+                    activeTab.NestedMediaFrames.Clear();
+                    activeTab.MutedBeforeHotkeyHide = null;
                     activeTab.ScriptId = null;
                     activeTab.UserScriptIds.Clear();
                     activeTab.ScriptMenus.Clear();
@@ -2253,24 +2157,19 @@ namespace TrayChrome
         
         public bool IsAdBlockEnabled => adBlocker.IsEnabled;
         
-        public void ApplySettings(AppSettings settings)
+        public async Task ApplySettingsAsync(AppSettings settings)
         {
+            await SetBrowserModeAsync(settings.IsMobileUA);
             try
             {
                 settings.NormalizeWindowSize();
+                ApplySavedHotkeyMediaPreference(settings.PauseMediaOnHotkeyHide);
                 Width = settings.WindowWidth;
                 Height = settings.WindowHeight;
                 appSettings.WindowWidth = settings.WindowWidth;
                 appSettings.WindowHeight = settings.WindowHeight;
                 // 应用缩放
                 SetBrowserZoom(settings.ZoomFactor);
-                
-                // 应用UA
-                isMobileUA = settings.IsMobileUA;
-                if (webView?.CoreWebView2 != null)
-                {
-                    ApplyTabUserAgent(activeTab);
-                }
                 
                 // 应用暗色模式
                 isDarkMode = settings.IsDarkMode;
@@ -2338,10 +2237,10 @@ namespace TrayChrome
                 Width = 600,
                 Height = 500,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                Owner = this,
                 ResizeMode = ResizeMode.CanResize
             };
 
+            OwnDialog(dialog);
             var grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2481,7 +2380,7 @@ namespace TrayChrome
         public List<Bookmark> Children { get; set; } = new();
     }
 
-    public class AppSettings
+    public partial class AppSettings
     {
         public void NormalizeWindowSize()
         {
@@ -2524,8 +2423,11 @@ namespace TrayChrome
         public double CornerRadiusPx { get; set; } = 8;
 
         // 全局快捷键设置
+        internal const string DefaultWindowLockHotkey = "Ctrl + Alt + L";
         public string Hotkey { get; set; } = "alt + x";
+        public string WindowLockHotkey { get; set; } = DefaultWindowLockHotkey;
         public bool EnableGlobalHotKey { get; set; } = true;
+        public bool PauseMediaOnHotkeyHide { get; set; }
         
         // 内部使用的快捷键解析属性
         public uint HotKeyModifiers 

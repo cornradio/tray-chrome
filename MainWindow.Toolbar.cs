@@ -18,8 +18,9 @@ namespace TrayChrome
             ("history", "历史记录", "HistoryButton", "HistoryMenuItem"),
             ("pin", "置顶", "TopMostButton", "PinMenuItem"),
             ("zoom", "缩放", "ZoomButton", "ZoomMenuItem"),
+            ("opacity", "窗口透明度", "OpacityButton", "OpacityMenuItem"),
             ("browser", "用默认浏览器打开", "OpenBrowserButton", "OpenBrowserMenuItem"),
-            ("ua", "用户代理（UA）", "UserAgentButton", "UserAgentMenuItem"),
+            ("ua", "手机 / 桌面模式", "UserAgentButton", "UserAgentMenuItem"),
             ("theme", "黑白模式", "ThemeButton", "DarkModeMenuItem"),
             ("proxy", "代理", "ProxyButton", "ProxyMenuItem"),
             ("settings", "设置", "SettingsButton", "SettingsMenuItem")
@@ -45,6 +46,7 @@ namespace TrayChrome
         private void ApplyToolbarLayout()
         {
             ZoomPopup.IsOpen = false;
+            OpacityPopup.IsOpen = false;
             MoreContextMenu.IsOpen = false;
             var selected = new HashSet<string>(appSettings.BottomToolbarItems ?? ToolbarLayout.DefaultItems);
             BottomToolbarGrid.ColumnDefinitions.Clear();
@@ -97,7 +99,7 @@ namespace TrayChrome
             UserAgentIcon.Data = System.Windows.Media.Geometry.Parse(isMobileUA
                 ? "M 4.5,1.5 L 11.5,1.5 L 11.5,14.5 L 4.5,14.5 Z M 7,12 L 9,12"
                 : "M 1.5,2.5 L 14.5,2.5 L 14.5,11 L 1.5,11 Z M 8,11 L 8,14 M 5,14 L 11,14");
-            UserAgentButton.ToolTip = isMobileUA ? "当前：手机 UA（点击切换桌面）" : "当前：桌面 UA（点击切换手机）";
+            UserAgentButton.ToolTip = isMobileUA ? "当前为手机模式，点击切换桌面" : "当前为桌面模式，点击切换手机";
             ProxyButton.Foreground = appSettings.IsProxyEnabled ? System.Windows.Media.Brushes.DodgerBlue : ThemeButton.Foreground;
             ProxyButton.ToolTip = appSettings.IsProxyEnabled ? "代理已开启" : "代理未开启";
         }

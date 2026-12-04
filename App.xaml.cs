@@ -6,7 +6,6 @@ using System.Windows.Controls;
 using Hardcodet.Wpf.TaskbarNotification;
 using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using System.Globalization;
@@ -71,6 +70,7 @@ namespace TrayChrome
         {
             WriteDiagnostic($"Startup; runtime={Environment.Version}; OS={Environment.OSVersion}; base={AppDomain.CurrentDomain.BaseDirectory}");
             base.OnStartup(e);
+            System.Windows.Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
 
             // 分配实例ID
             currentInstanceId = ++instanceCounter;
@@ -293,14 +293,12 @@ namespace TrayChrome
             // 加载设置并初始化全局快捷键
             LoadSettings();
             InitializeGlobalHotKey();
+            InitializeWindowLockHotkey();
             InitializeSettingsWatcher();
             instanceService = new InstanceService(CaptureCurrentApp,
                 () => mainWindow.TabsReady, () => Shutdown(), ApplyLiveEntryAsync, ShowMainWindowFromRemote);
             instanceService.Start();
             
-            // 隐藏主窗口，只显示托盘图标
-            MainWindow = mainWindow;
-            MainWindow.ShowInTaskbar = false;
         }
 
         private void TrayIcon_TrayLeftMouseUp(object sender, RoutedEventArgs e)
@@ -443,6 +441,15 @@ namespace TrayChrome
             {
                 if (mainWindow != null)
                 {
+                    var existing = Windows.OfType<SettingsWindow>().FirstOrDefault();
+                    if (existing != null)
+                    {
+                        if (showIconSection) existing.ShowIconSection();
+                        if (existing.WindowState == WindowState.Minimized) existing.WindowState = WindowState.Normal;
+                        existing.Activate();
+                        return;
+                    }
+
                     // 确保主窗口已经显示过（即使现在是隐藏的），这样才能设置Owner
                     if (!mainWindow.IsLoaded) mainWindow.PrepareHiddenWindow();
                     
@@ -617,6 +624,7 @@ namespace TrayChrome
                 }
                 finally { DestroyIcon(handle); }
             }
+            mainWindow?.SetHostIcon(newIcon);
             if (trayIcon != null)
             {
                 var previous = trayIcon.Icon;
@@ -624,7 +632,6 @@ namespace TrayChrome
                 previous?.Dispose();
             }
             else newIcon.Dispose();
-            if (mainWindow != null) mainWindow.Icon = bitmapImage;
             currentIconPath = iconPath;
         }
 
@@ -668,12 +675,14 @@ namespace TrayChrome
             
             // 清理全局快捷键资源
             hotKeyManager?.Dispose();
+            ReleaseWindowLockHotkey();
             instanceService?.Dispose();
             
             // 清理文件监听器
             settingsWatcher?.Dispose();
             
             trayIcon?.Dispose();
+            mainWindow?.CloseHost();
             base.OnExit(e);
         }
 
@@ -979,9 +988,7 @@ $Shortcut.Save()
                                 // 显示主窗口
                                 if (!mainWindow.IsVisible)
                                 {
-                                    mainWindow.Show();
-                                    mainWindow.WindowState = WindowState.Normal;
-                                    mainWindow.Activate();
+                                    mainWindow.ShowWithAnimation();
                                 }
                             }
                         };
@@ -1110,8 +1117,7 @@ $Shortcut.Save()
             {
                 if (File.Exists(settingsFilePath))
                 {
-                    string json = File.ReadAllText(settingsFilePath);
-                    var loadedSettings = JsonSerializer.Deserialize<AppSettings>(json);
+                    var loadedSettings = AppSettings.LoadFromFile(settingsFilePath);
                     if (loadedSettings != null)
                     {
                         loadedSettings.NormalizeWindowSize();
@@ -1135,19 +1141,7 @@ $Shortcut.Save()
         {
             try
             {
-                string directory = Path.GetDirectoryName(settingsFilePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var options = new JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                string json = JsonSerializer.Serialize(appSettings, options);
-                File.WriteAllText(settingsFilePath, json);
+                appSettings.SaveToFile(settingsFilePath);
                 
                 // 重新注册全局快捷键
                 ReloadGlobalHotKey();
@@ -1187,6 +1181,8 @@ $Shortcut.Save()
                  {
                      settingsWatcher = new FileSystemWatcher(directory, "settings.json");
                      settingsWatcher.Changed += OnSettingsFileChanged;
+                     settingsWatcher.Created += OnSettingsFileChanged;
+                     settingsWatcher.Renamed += OnSettingsFileChanged;
                      settingsWatcher.EnableRaisingEvents = true;
                  }
              }
@@ -1209,8 +1205,14 @@ $Shortcut.Save()
                  {
                      try
                      {
+                         string previousWindowLockHotkey = appSettings.WindowLockHotkey;
                          LoadSettings();
+                         mainWindow?.ApplySavedWindowOpacity(appSettings.WindowOpacity, keepPreview: true);
+                         mainWindow?.ApplySavedHotkeyMediaPreference(appSettings.PauseMediaOnHotkeyHide);
+                         mainWindow?.ApplySavedWindowLockHotkey(appSettings.WindowLockHotkey);
                          ReloadGlobalHotKey();
+                         if (previousWindowLockHotkey != appSettings.WindowLockHotkey)
+                             ReloadWindowLockHotkey(appSettings.WindowLockHotkey);
                          System.Diagnostics.Debug.WriteLine("配置文件已重新加载");
                      }
                      catch (Exception ex)
@@ -1240,7 +1242,7 @@ $Shortcut.Save()
                     if (instanceHotkey != null)
                         GlobalHotKeyManager.ParseHotkey(instanceHotkey, out modifiers, out key);
                     hotKeyManager = new GlobalHotKeyManager(mainWindow);
-                    if (!hotKeyManager.RegisterHotKey(modifiers, key, ToggleMainWindow))
+                    if (!RegisterShowHideHotkey(hotKeyManager, modifiers, key))
                         WriteDiagnostic($"Hotkey '{instanceHotkey ?? appSettings.Hotkey}' is already registered; skipping binding for this instance. Tray controls remain available.");
                 }
                 catch (Exception ex)
@@ -1273,7 +1275,7 @@ $Shortcut.Save()
             }
 
             // 2. 未收起但被其他窗口挡住：提到最上层
-            var handle = new System.Windows.Interop.WindowInteropHelper(mainWindow).Handle;
+            var handle = mainWindow.Handle;
             if (WindowZOrder.IsCoveredByOtherWindow(handle))
             {
                 WriteDiagnostic("Hotkey: window covered, bringing to front");
@@ -1282,7 +1284,7 @@ $Shortcut.Save()
             }
 
             // 3. 未收起且在最上层：收起
-            mainWindow.HideWithAnimation();
+            mainWindow.HideFromHotkey();
         }
     }
 }

@@ -69,6 +69,7 @@ namespace TrayChrome
 
         private void RefreshPagePresentation(BrowserTab tab)
         {
+            if (hostClosed) return;
             if (!tab.View.IsVisible)
             {
                 tab.PaintMessage = null;
@@ -82,6 +83,7 @@ namespace TrayChrome
 
         private async Task RequestPagePresentationAsync(BrowserTab tab)
         {
+            if (hostClosed) return;
             var core = tab.View.CoreWebView2;
             if (core == null || !tab.HasContent || tab.HasPresented || !tab.View.IsVisible || tab.PaintMessage != null)
                 return;
@@ -113,6 +115,7 @@ namespace TrayChrome
 
         private void UpdatePageLoadingIndicator()
         {
+            if (hostClosed) return;
             var tab = activeTab;
             if (tab == null) return;
             bool waiting = tab.View.CoreWebView2 == null || tab.IsLoading || !tab.HasPresented;
@@ -132,7 +135,7 @@ namespace TrayChrome
                 {
                     pageLoadingSlowTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
                     pageLoadingSlowTimer.Tick += (_, _) => UpdatePageLoadingIndicator();
-                    Closed += (_, _) => pageLoadingSlowTimer.Stop();
+                    host.FormClosed += (_, _) => pageLoadingSlowTimer.Stop();
                 }
                 pageLoadingSlowTimer.Start();
             }

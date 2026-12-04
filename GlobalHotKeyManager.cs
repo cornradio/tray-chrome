@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Interop;
+using Forms = System.Windows.Forms;
 
 namespace TrayChrome
 {
-    public class GlobalHotKeyManager : IDisposable
+    public class GlobalHotKeyManager : Forms.NativeWindow, IDisposable
     {
         // Windows API 常量
         private const int WM_HOTKEY = 0x0312;
@@ -22,33 +21,24 @@ namespace TrayChrome
         [DllImport("user32.dll")]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
-        private Window _window;
-        private HwndSource _source;
-        private int _hotKeyId = 9000;
+        private readonly MainWindow _window;
+        private readonly int _hotKeyId;
+        internal int HotKeyId => _hotKeyId;
         private bool _isRegistered = false;
 
         public event Action HotKeyPressed;
 
-        public GlobalHotKeyManager(Window window)
+        public GlobalHotKeyManager(MainWindow window, int hotKeyId = 9000)
         {
             _window = window;
+            _hotKeyId = hotKeyId;
         }
 
         public bool RegisterHotKey(uint modifiers, uint virtualKey, Action callback)
         {
             HotKeyPressed = callback;
             
-            // 获取窗口句柄
-            var helper = new WindowInteropHelper(_window);
-            helper.EnsureHandle();
-            return RegisterHotKeyInternal(modifiers, virtualKey);
-        }
-
-        private bool RegisterHotKeyInternal(uint modifiers, uint virtualKey)
-        {
-            var helper = new WindowInteropHelper(_window);
-            var handle = helper.Handle;
-            
+            IntPtr handle = _window.Handle;
             if (handle == IntPtr.Zero)
                 throw new InvalidOperationException("无法获取注册快捷键所需的窗口句柄。");
 
@@ -61,43 +51,37 @@ namespace TrayChrome
                 throw new System.ComponentModel.Win32Exception(error, "注册全局快捷键失败。");
             }
             
-            if (success)
-            {
-                // 添加消息钩子
-                _source = HwndSource.FromHwnd(handle);
-                _source?.AddHook(HwndHook);
-                _isRegistered = true;
-            }
-            
-            return success;
+            AssignHandle(handle);
+            _isRegistered = true;
+            return true;
         }
 
         public void UnregisterHotKey()
         {
-            if (!_isRegistered || _window == null)
+            if (!_isRegistered)
                 return;
 
-            var helper = new WindowInteropHelper(_window);
-            var handle = helper.Handle;
+            IntPtr handle = Handle;
             
             if (handle != IntPtr.Zero)
             {
                 UnregisterHotKey(handle, _hotKeyId);
             }
             
-            _source?.RemoveHook(HwndHook);
+            ReleaseHandle();
             _isRegistered = false;
         }
 
-        private IntPtr HwndHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        protected override void WndProc(ref Forms.Message message)
         {
-            if (msg == WM_HOTKEY && wParam.ToInt32() == _hotKeyId)
+            if (message.Msg == WM_HOTKEY && message.WParam.ToInt32() == _hotKeyId)
             {
                 HotKeyPressed?.Invoke();
-                handled = true;
+                message.Result = IntPtr.Zero;
+                return;
             }
-            
-            return IntPtr.Zero;
+
+            base.WndProc(ref message);
         }
 
         // 修饰键常量

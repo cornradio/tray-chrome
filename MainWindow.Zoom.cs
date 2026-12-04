@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 
@@ -53,6 +54,7 @@ namespace TrayChrome
                         {
                             tab.ZoomFactor = factor;
                             tab.View.ZoomFactor = factor;
+                            _ = UpdateMobilePageZoomAsync(tab);
                         }
                 }
                 finally { applyingBrowserZoom = false; }
@@ -67,10 +69,53 @@ namespace TrayChrome
             catch (Exception ex) { ReportSiteZoomError(ex); return appSettings.ZoomFactor; }
         }
 
+        private static Task ApplyMobilePageZoomAsync(BrowserTab tab, bool mobile)
+        {
+            string factor = (mobile ? tab.ZoomFactor : 1).ToString(CultureInfo.InvariantCulture);
+            return tab.View.CoreWebView2.ExecuteScriptAsync($$"""
+                (() => {
+                    const key = Symbol.for('TrayChrome.PageZoom');
+                    const factor = {{factor}};
+                    let sheet = document[key];
+                    if (factor === 1) {
+                        if (sheet) {
+                            document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet);
+                            delete document[key];
+                        }
+                        return;
+                    }
+                    if (!sheet) {
+                        sheet = new CSSStyleSheet();
+                        document[key] = sheet;
+                    }
+                    sheet.replaceSync(`:root { zoom: ${factor} !important; }`);
+                    if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets.push(sheet);
+                })();
+                """);
+        }
+
+        private async Task UpdateMobilePageZoomAsync(BrowserTab tab)
+        {
+            await browserInputLock.WaitAsync();
+            try
+            {
+                if (isMobileUA && tabs.Contains(tab) && tab.View.CoreWebView2 != null)
+                    await ApplyMobilePageZoomAsync(tab, true);
+            }
+            catch (Exception ex)
+            {
+                (Application.Current as App)?.WriteDiagnostic("Applying mobile page zoom failed", ex);
+            }
+            finally
+            {
+                browserInputLock.Release();
+            }
+        }
+
         private void ReportSiteZoomError(Exception ex)
         {
             (Application.Current as App)?.WriteDiagnostic("Website zoom operation failed", ex);
-            MessageBox.Show(this, $"网站缩放设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"网站缩放设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
         private void ApplyNavigationZoom(Microsoft.Web.WebView2.Wpf.WebView2 view, string url)

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -18,6 +19,10 @@ namespace TrayChrome
         private MainWindow? mainWindow;
         private App? app;
         private bool updatingZoomInput;
+        private bool opacityPreviewed;
+        private bool updatingOpacitySlider;
+        private bool applyingSettings;
+        private readonly OpacitySliderGesture opacityGesture;
 
         private void MainWindow_BrowserZoomChanged(object sender, EventArgs e)
         {
@@ -57,6 +62,7 @@ namespace TrayChrome
         {
             AppTheme.EnsureInitialized();
             InitializeComponent();
+            opacityGesture = new OpacitySliderGesture(OpacitySettingsSlider);
 
             // 显示当前版本
             VersionText.Text = CurrentVersion;
@@ -69,7 +75,7 @@ namespace TrayChrome
             // 设置窗口所有者
             if (mainWindow != null)
             {
-                this.Owner = mainWindow;
+                mainWindow.OwnDialog(this);
             }
             
             // 创建当前设置的副本
@@ -78,7 +84,7 @@ namespace TrayChrome
                 ZoomFactor = mainWindow?.BrowserZoomFactor ?? settings.ZoomFactor,
                 BottomToolbarItems = new List<string>(settings.BottomToolbarItems ?? ToolbarLayout.DefaultItems),
                 HomePage = settings.HomePage,
-                IsMobileUA = settings.IsMobileUA,
+                IsMobileUA = mainWindow?.IsMobileMode ?? settings.IsMobileUA,
                 WindowWidth = settings.WindowWidth,
                 WindowHeight = settings.WindowHeight,
                 WindowLeft = settings.WindowLeft,
@@ -91,7 +97,9 @@ namespace TrayChrome
                 AdBlockRules = new List<string>(settings.AdBlockRules ?? new List<string>()),
                 AdAllowRules = new List<string>(settings.AdAllowRules ?? new List<string>()),
                 Hotkey = settings.Hotkey,
+                WindowLockHotkey = settings.WindowLockHotkey,
                 EnableGlobalHotKey = settings.EnableGlobalHotKey,
+                PauseMediaOnHotkeyHide = settings.PauseMediaOnHotkeyHide,
                 IsProxyEnabled = settings.IsProxyEnabled,
                 ProxyServer = settings.ProxyServer,
                 EnableRoundedCorners = settings.EnableRoundedCorners,
@@ -100,6 +108,8 @@ namespace TrayChrome
             
             // 加载当前设置到UI
             LoadSettingsToUI();
+            UpdateOpacitySlider();
+            OpacitySettingsSlider.ValueChanged += OpacitySettingsSlider_ValueChanged;
             
             // 设置数据绑定
             SetupDataBinding();
@@ -113,6 +123,13 @@ namespace TrayChrome
             {
                 mainWindow.BrowserZoomChanged += MainWindow_BrowserZoomChanged;
                 Closed += (_, _) => mainWindow.BrowserZoomChanged -= MainWindow_BrowserZoomChanged;
+                mainWindow.WindowOpacityChanged += MainWindow_WindowOpacityChanged;
+                Closed += (_, _) =>
+                {
+                    mainWindow.WindowOpacityChanged -= MainWindow_WindowOpacityChanged;
+                    if (opacityPreviewed && mainWindow.HostOpacity == OpacitySettingsSlider.Value / 100)
+                        mainWindow.PreviewWindowOpacity(mainWindow.WindowOpacity);
+                };
             }
             
             // 加载当前图标设置
@@ -123,6 +140,33 @@ namespace TrayChrome
         {
             foreach (var option in ToolbarLayoutOptions.Children.OfType<CheckBox>())
                 option.IsChecked = ToolbarLayout.DefaultItems.Contains((string)option.Tag);
+        }
+
+        private void UpdateOpacitySlider(double? factor = null)
+        {
+            updatingOpacitySlider = true;
+            OpacitySettingsSlider.Value = Math.Round((factor ?? mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity) * 100);
+            updatingOpacitySlider = false;
+        }
+
+        private void MainWindow_WindowOpacityChanged(object sender, EventArgs e)
+        {
+            if (!opacityPreviewed) UpdateOpacitySlider();
+        }
+
+        private void OpacitySettingsSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+        {
+            if (updatingOpacitySlider) return;
+            if (e.NewValue == 0)
+            {
+                double restoreFactor = opacityGesture.EndAtZero(e.OldValue);
+                UpdateOpacitySlider(restoreFactor);
+                opacityPreviewed = restoreFactor != (mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity);
+                mainWindow?.HideAtWindowOpacity(restoreFactor);
+                return;
+            }
+            opacityPreviewed = true;
+            mainWindow?.PreviewWindowOpacity(e.NewValue / 100);
         }
 
         private void HideBottomToolbar_Click(object sender, RoutedEventArgs e)
@@ -156,7 +200,9 @@ namespace TrayChrome
             AdBlockRulesText = string.Join("\r\n", currentSettings.AdBlockRules ?? new List<string>());
             AdAllowRulesText = string.Join("\r\n", currentSettings.AdAllowRules ?? new List<string>());
             EnableGlobalHotKey = currentSettings.EnableGlobalHotKey;
+            PauseMediaOnHotkeyHideCheckBox.IsChecked = currentSettings.PauseMediaOnHotkeyHide;
             Hotkey = currentSettings.Hotkey;
+            WindowLockHotkeyTextBox.Text = currentSettings.WindowLockHotkey;
             IsProxyEnabled = currentSettings.IsProxyEnabled;
             ProxyServer = currentSettings.ProxyServer;
             EnableRoundedCorners = currentSettings.EnableRoundedCorners;
@@ -345,21 +391,25 @@ namespace TrayChrome
             }
         }
 
-        private void OkButton_Click(object sender, RoutedEventArgs e)
+        private async void OkButton_Click(object sender, RoutedEventArgs e)
         {
-            if (SaveAndApplyChanges())
+            if (await SaveAndApplyChangesAsync())
             {
                 Close();
             }
         }
 
-        private void ApplyButton_Click(object sender, RoutedEventArgs e)
+        private async void ApplyButton_Click(object sender, RoutedEventArgs e)
         {
-            SaveAndApplyChanges();
+            await SaveAndApplyChangesAsync();
         }
 
-        private bool SaveAndApplyChanges()
+        private async Task<bool> SaveAndApplyChangesAsync()
         {
+            if (applyingSettings) return false;
+            applyingSettings = true;
+            var application = app ?? Application.Current as App;
+            string previousWindowLockHotkey = null;
             try
             {
                 if (!ZoomPercentage.TryParse(ZoomPercentTextBox.Text, out double zoom))
@@ -423,6 +473,7 @@ namespace TrayChrome
                     .Where(r => !string.IsNullOrEmpty(r))
                     .ToList();
                 currentSettings.EnableGlobalHotKey = EnableGlobalHotKey;
+                currentSettings.PauseMediaOnHotkeyHide = PauseMediaOnHotkeyHideCheckBox.IsChecked == true;
                 currentSettings.Hotkey = Hotkey;
                 currentSettings.IsProxyEnabled = IsProxyEnabled;
                 currentSettings.ProxyServer = ProxyServer;
@@ -437,10 +488,41 @@ namespace TrayChrome
                 }
                 currentSettings.CornerRadiusPx = cornerRadius;
 
+                string lockHotkey = string.Empty;
+                if (!string.IsNullOrWhiteSpace(WindowLockHotkeyTextBox.Text))
+                {
+                    try { lockHotkey = GlobalHotKeyManager.ParseHotkey(WindowLockHotkeyTextBox.Text, out _, out _); }
+                    catch (ArgumentException ex)
+                    {
+                        MessageBox.Show(this, ex.Message, "锁定快捷键无效", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        WindowLockHotkeyTextBox.Focus();
+                        return false;
+                    }
+                }
+                bool lockHotkeyChanged = lockHotkey != (currentSettings.WindowLockHotkey ?? string.Empty);
+                bool showHideHotkeyChanged = EnableGlobalHotKey != originalSettings.EnableGlobalHotKey || Hotkey != originalSettings.Hotkey;
+                if ((lockHotkeyChanged || showHideHotkeyChanged) && application?.MatchesShowHideHotkey(currentSettings, lockHotkey) == true)
+                {
+                    MessageBox.Show(this, "显示 / 隐藏和锁定 / 解锁需要使用不同的快捷键。", "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    WindowLockHotkeyTextBox.Focus();
+                    return false;
+                }
+                if (lockHotkeyChanged && application != null)
+                {
+                    if (!application.TryApplyWindowLockHotkey(lockHotkey))
+                    {
+                        MessageBox.Show(this, $"快捷键 {lockHotkey} 已被占用，请换一个组合键。", "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
+                        WindowLockHotkeyTextBox.Focus();
+                        return false;
+                    }
+                    previousWindowLockHotkey = currentSettings.WindowLockHotkey ?? string.Empty;
+                }
+                currentSettings.WindowLockHotkey = lockHotkey;
+
                 // 应用设置到主窗口
                 if (mainWindow != null)
                 {
-                    mainWindow.ApplySettings(currentSettings);
+                    await mainWindow.ApplySettingsAsync(currentSettings);
                 }
 
                 // 应用图标设置
@@ -485,7 +567,13 @@ namespace TrayChrome
                 }
 
                 // 保存设置到文件
-                SaveSettingsToFile();
+                double? opacity = opacityPreviewed ? OpacitySettingsSlider.Value / 100 : null;
+                SaveSettingsToFile(opacity);
+                previousWindowLockHotkey = null;
+                mainWindow?.ApplySavedWindowLockHotkey(lockHotkey);
+                WindowLockHotkeyTextBox.Text = lockHotkey;
+                if (opacity.HasValue) mainWindow?.ApplySavedWindowOpacity(opacity.Value);
+                opacityPreviewed = false;
 
                 // 更新原始设置对象（用于同步）
                 CopySettings(originalSettings, currentSettings);
@@ -496,8 +584,17 @@ namespace TrayChrome
             }
             catch (Exception ex)
             {
+                if (previousWindowLockHotkey != null)
+                {
+                    currentSettings.WindowLockHotkey = previousWindowLockHotkey;
+                    application?.ReloadWindowLockHotkey(previousWindowLockHotkey);
+                }
                 MessageBox.Show($"保存设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
+            }
+            finally
+            {
+                applyingSettings = false;
             }
         }
 
@@ -507,29 +604,11 @@ namespace TrayChrome
             Close();
         }
 
-        private void SaveSettingsToFile()
+        private void SaveSettingsToFile(double? opacity)
         {
-            try
-            {
-                string settingsFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
-                string directory = Path.GetDirectoryName(settingsFilePath);
-                if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-                {
-                    Directory.CreateDirectory(directory);
-                }
-
-                var options = new System.Text.Json.JsonSerializerOptions 
-                { 
-                    WriteIndented = true,
-                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                };
-                string json = System.Text.Json.JsonSerializer.Serialize(currentSettings, options);
-                File.WriteAllText(settingsFilePath, json);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"保存设置文件失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
+            string settingsFilePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.json");
+            currentSettings.WindowOpacity = opacity ?? mainWindow?.WindowOpacity ?? originalSettings.WindowOpacity;
+            currentSettings.SaveToFile(settingsFilePath, opacity);
         }
 
         private void CopySettings(AppSettings target, AppSettings source)
@@ -550,11 +629,14 @@ namespace TrayChrome
             target.AdBlockRules = new List<string>(source.AdBlockRules ?? new List<string>());
             target.AdAllowRules = new List<string>(source.AdAllowRules ?? new List<string>());
             target.Hotkey = source.Hotkey;
+            target.WindowLockHotkey = source.WindowLockHotkey;
             target.EnableGlobalHotKey = source.EnableGlobalHotKey;
+            target.PauseMediaOnHotkeyHide = source.PauseMediaOnHotkeyHide;
             target.IsProxyEnabled = source.IsProxyEnabled;
             target.ProxyServer = source.ProxyServer;
             target.EnableRoundedCorners = source.EnableRoundedCorners;
             target.CornerRadiusPx = source.CornerRadiusPx;
+            target.WindowOpacity = source.WindowOpacity;
         }
 
         private void OpenBookmarkManager_Click(object sender, RoutedEventArgs e)
