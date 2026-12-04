@@ -75,7 +75,7 @@ namespace TrayChrome
             // 设置窗口所有者
             if (mainWindow != null)
             {
-                this.Owner = mainWindow;
+                mainWindow.OwnDialog(this);
             }
             
             // 创建当前设置的副本
@@ -127,7 +127,7 @@ namespace TrayChrome
                 Closed += (_, _) =>
                 {
                     mainWindow.WindowOpacityChanged -= MainWindow_WindowOpacityChanged;
-                    if (opacityPreviewed && mainWindow.Opacity == OpacitySettingsSlider.Value / 100)
+                    if (opacityPreviewed && mainWindow.HostOpacity == OpacitySettingsSlider.Value / 100)
                         mainWindow.PreviewWindowOpacity(mainWindow.WindowOpacity);
                 };
             }

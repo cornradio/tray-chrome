@@ -1,11 +1,10 @@
-using System.Windows;
 using Microsoft.Web.WebView2.Wpf;
 
 namespace TrayChrome
 {
     public partial class MainWindow
     {
-        private void TrackBrowserLinkStatus(WebView2CompositionControl view)
+        private void TrackBrowserLinkStatus(WebView2 view)
         {
             var core = view.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
@@ -31,8 +30,7 @@ namespace TrayChrome
         private void UpdateBrowserLinkStatus(string text)
         {
             BrowserLinkStatusText.Text = text;
-            BrowserLinkStatus.Visibility = string.IsNullOrWhiteSpace(text)
-                ? Visibility.Collapsed : Visibility.Visible;
+            BrowserLinkStatus.IsOpen = IsVisible && !IsWindowLocked && !string.IsNullOrWhiteSpace(text);
         }
     }
 }

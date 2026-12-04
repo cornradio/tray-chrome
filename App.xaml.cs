@@ -70,6 +70,7 @@ namespace TrayChrome
         {
             WriteDiagnostic($"Startup; runtime={Environment.Version}; OS={Environment.OSVersion}; base={AppDomain.CurrentDomain.BaseDirectory}");
             base.OnStartup(e);
+            System.Windows.Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
 
             // 分配实例ID
             currentInstanceId = ++instanceCounter;
@@ -298,9 +299,6 @@ namespace TrayChrome
                 () => mainWindow.TabsReady, () => Shutdown(), ApplyLiveEntryAsync, ShowMainWindowFromRemote);
             instanceService.Start();
             
-            // 隐藏主窗口，只显示托盘图标
-            MainWindow = mainWindow;
-            MainWindow.ShowInTaskbar = false;
         }
 
         private void TrayIcon_TrayLeftMouseUp(object sender, RoutedEventArgs e)
@@ -443,7 +441,7 @@ namespace TrayChrome
             {
                 if (mainWindow != null)
                 {
-                    var existing = mainWindow.OwnedWindows.OfType<SettingsWindow>().FirstOrDefault();
+                    var existing = Windows.OfType<SettingsWindow>().FirstOrDefault();
                     if (existing != null)
                     {
                         if (showIconSection) existing.ShowIconSection();
@@ -626,6 +624,7 @@ namespace TrayChrome
                 }
                 finally { DestroyIcon(handle); }
             }
+            mainWindow?.SetHostIcon(newIcon);
             if (trayIcon != null)
             {
                 var previous = trayIcon.Icon;
@@ -633,7 +632,6 @@ namespace TrayChrome
                 previous?.Dispose();
             }
             else newIcon.Dispose();
-            if (mainWindow != null) mainWindow.Icon = bitmapImage;
             currentIconPath = iconPath;
         }
 
@@ -684,6 +682,7 @@ namespace TrayChrome
             settingsWatcher?.Dispose();
             
             trayIcon?.Dispose();
+            mainWindow?.CloseHost();
             base.OnExit(e);
         }
 
@@ -989,9 +988,7 @@ $Shortcut.Save()
                                 // 显示主窗口
                                 if (!mainWindow.IsVisible)
                                 {
-                                    mainWindow.Show();
-                                    mainWindow.WindowState = WindowState.Normal;
-                                    mainWindow.Activate();
+                                    mainWindow.ShowWithAnimation();
                                 }
                             }
                         };
@@ -1278,7 +1275,7 @@ $Shortcut.Save()
             }
 
             // 2. 未收起但被其他窗口挡住：提到最上层
-            var handle = new System.Windows.Interop.WindowInteropHelper(mainWindow).Handle;
+            var handle = mainWindow.Handle;
             if (WindowZOrder.IsCoveredByOtherWindow(handle))
             {
                 WriteDiagnostic("Hotkey: window covered, bringing to front");

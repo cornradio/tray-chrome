@@ -42,9 +42,8 @@ namespace TrayChrome
         internal void ToggleWindowLock()
         {
             bool locked = !IsWindowLocked;
-            var handle = new WindowInteropHelper(this).EnsureHandle();
-            // AllowsTransparency gives the window WS_EX_LAYERED, so Windows forwards mouse input across processes.
-            SetMousePassThrough(handle, locked);
+            var handle = Handle;
+            host.SetInputLocked(locked);
 
             IsWindowLocked = locked;
             BrowserHost.IsHitTestVisible = !locked;
@@ -55,6 +54,7 @@ namespace TrayChrome
                 tabDragCandidate = null;
                 ZoomPopup.IsOpen = false;
                 OpacityPopup.IsOpen = false;
+                BrowserLinkStatus.IsOpen = false;
                 SendMessage(handle, WmCancelMode, IntPtr.Zero, IntPtr.Zero);
                 Mouse.Capture(null);
                 WindowZOrder.DismissOwnedBrowserPopups(handle);

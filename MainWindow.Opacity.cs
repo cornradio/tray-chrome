@@ -40,13 +40,13 @@ namespace TrayChrome
         internal double WindowOpacity => appSettings.WindowOpacity;
         internal event EventHandler WindowOpacityChanged;
 
-        internal void PreviewWindowOpacity(double value) => Opacity = AppSettings.NormalizeOpacity(value);
+        internal void PreviewWindowOpacity(double value) => HostOpacity = AppSettings.NormalizeOpacity(value);
 
         internal void ApplySavedWindowOpacity(double value, bool keepPreview = false)
         {
             double previous = WindowOpacity;
             appSettings.WindowOpacity = value;
-            if (!keepPreview || Opacity == previous)
+            if (!keepPreview || HostOpacity == previous)
                 PreviewWindowOpacity(WindowOpacity);
             if (WindowOpacity != previous)
                 WindowOpacityChanged?.Invoke(this, EventArgs.Empty);
@@ -82,7 +82,7 @@ namespace TrayChrome
             }
 
             MoreContextMenu.IsOpen = false;
-            OpacityQuickSlider.Value = Math.Round(Opacity * 100);
+            OpacityQuickSlider.Value = Math.Round(HostOpacity * 100);
             quickOpacityEdited = false;
             OpacityPopup.PlacementTarget = OpacityButton.Visibility == Visibility.Visible
                 ? OpacityButton : VisibleMoreButton;

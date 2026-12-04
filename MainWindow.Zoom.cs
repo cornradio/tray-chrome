@@ -25,7 +25,7 @@ namespace TrayChrome
         public double BrowserZoomFactor => currentZoomFactor;
         public event EventHandler BrowserZoomChanged;
 
-        private void TrackTabZoom(BrowserTab tab, Microsoft.Web.WebView2.Wpf.WebView2CompositionControl view)
+        private void TrackTabZoom(BrowserTab tab, Microsoft.Web.WebView2.Wpf.WebView2 view)
         {
             view.ZoomFactorChanged += (_, _) =>
             {
@@ -115,10 +115,10 @@ namespace TrayChrome
         private void ReportSiteZoomError(Exception ex)
         {
             (Application.Current as App)?.WriteDiagnostic("Website zoom operation failed", ex);
-            MessageBox.Show(this, $"网站缩放设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show($"网站缩放设置失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 
-        private void ApplyNavigationZoom(Microsoft.Web.WebView2.Wpf.WebView2CompositionControl view, string url)
+        private void ApplyNavigationZoom(Microsoft.Web.WebView2.Wpf.WebView2 view, string url)
         {
             var tab = FindTab(view);
             if (tab == null) return;

@@ -108,7 +108,7 @@ namespace TrayChrome
             finally { userScriptLock.Release(); }
         }
 
-        private bool HandleUserScriptMessage(WebView2CompositionControl view, CoreWebView2WebMessageReceivedEventArgs args, CoreWebView2Frame frame)
+        private bool HandleUserScriptMessage(WebView2 view, CoreWebView2WebMessageReceivedEventArgs args, CoreWebView2Frame frame)
         {
             if (userScripts == null) return false;
             var tab = tabs.FirstOrDefault(item => item.View == view);
@@ -154,7 +154,7 @@ namespace TrayChrome
             return userScripts.TryHandleMessage(json, args.Source, host);
         }
 
-        private void UserScriptNavigationStarting(WebView2CompositionControl view, CoreWebView2NavigationStartingEventArgs e)
+        private void UserScriptNavigationStarting(WebView2 view, CoreWebView2NavigationStartingEventArgs e)
         {
             var tab = tabs.FirstOrDefault(item => item.View == view);
             tab?.ScriptMenus.Clear();
