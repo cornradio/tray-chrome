@@ -51,7 +51,6 @@ namespace TrayChrome
 
         private static void ApplyWindow(Window window)
         {
-            if (window is MainWindow) return;
             window.SetResourceReference(Window.BackgroundProperty, "ThemeBackground");
             window.SetResourceReference(Window.ForegroundProperty, "ThemeForeground");
         }

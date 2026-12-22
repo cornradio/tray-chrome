@@ -23,6 +23,7 @@ namespace TrayChrome
             hotKeysSuspended = true;
             hotKeyManager?.Dispose();
             hotKeyManager = null;
+            ReleaseWindowLockHotkey();
             bool loaded = false;
             try
             {
@@ -36,6 +37,7 @@ namespace TrayChrome
                 {
                     hotKeysSuspended = false;
                     InitializeGlobalHotKey();
+                    InitializeWindowLockHotkey();
                 }
             }
         }
@@ -96,7 +98,7 @@ namespace TrayChrome
                 {
                     GlobalHotKeyManager.ParseHotkey(hotkey, out uint modifiers, out uint key);
                     var manager = new GlobalHotKeyManager(mainWindow);
-                    if (!manager.RegisterHotKey(modifiers, key, ToggleMainWindow))
+                    if (!RegisterShowHideHotkey(manager, modifiers, key))
                     {
                         manager.Dispose();
                         instanceHotkey = previousInstanceHotkey;

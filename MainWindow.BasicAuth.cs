@@ -72,7 +72,7 @@ namespace TrayChrome
                 Topmost = true,
                 WindowStartupLocation = IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen
             };
-            if (IsVisible) dialog.Owner = this;
+            if (IsVisible) OwnDialog(dialog);
             var panel = new StackPanel { Margin = new Thickness(15) };
             panel.Children.Add(new TextBlock { Text = origin, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
             if (!string.IsNullOrWhiteSpace(challenge))

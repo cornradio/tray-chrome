@@ -10,6 +10,7 @@ namespace TrayChrome
         {
             BrowserMenu_Opened(sender, e);
             UserAgentMenuItem.IsChecked = isMobileUA;
+            TouchModeMenuItem.IsChecked = isTouchModeEnabled;
             DarkModeMenuItem.IsChecked = isDarkMode;
             ProxyToggleMenuItem2.IsChecked = appSettings.IsProxyEnabled;
             PinMenuItem.IsChecked = isTopMost;
