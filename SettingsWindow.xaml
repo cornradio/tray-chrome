@@ -338,9 +338,66 @@
                         <Button Content="打开文件夹" Click="OpenUserScriptFolder_Click"/>
                     </WrapPanel>
                     <ListView Grid.Row="1" Name="UserScriptList" Margin="5"
+                              Background="{DynamicResource ThemeSurface}" Foreground="{DynamicResource ThemeForeground}"
+                              BorderBrush="{DynamicResource ThemeBorder}"
                               MouseDoubleClick="UserScriptList_MouseDoubleClick" KeyDown="UserScriptList_KeyDown">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeForeground}"/>
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListViewItem">
+                                            <Border x:Name="Row" Background="Transparent" SnapsToDevicePixels="True">
+                                                <GridViewRowPresenter Content="{TemplateBinding Content}"
+                                                                      Columns="{Binding View.Columns, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                                      VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource ThemeHover}"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Row" Property="Background" Value="{DynamicResource ThemeSelection}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.View>
                             <GridView>
+                                <GridView.ColumnHeaderContainerStyle>
+                                    <Style TargetType="GridViewColumnHeader">
+                                        <Setter Property="Background" Value="{DynamicResource ThemeBackground}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource ThemeForeground}"/>
+                                        <Setter Property="BorderBrush" Value="{DynamicResource ThemeBorder}"/>
+                                        <Setter Property="Padding" Value="5,2"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="GridViewColumnHeader">
+                                                    <Grid>
+                                                        <Border Background="{TemplateBinding Background}"
+                                                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="0,0,1,1"
+                                                                Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                                        </Border>
+                                                        <Thumb x:Name="PART_HeaderGripper" Width="5" HorizontalAlignment="Right"
+                                                               Cursor="SizeWE">
+                                                            <Thumb.Template>
+                                                                <ControlTemplate TargetType="Thumb">
+                                                                    <Border Background="Transparent"/>
+                                                                </ControlTemplate>
+                                                            </Thumb.Template>
+                                                        </Thumb>
+                                                    </Grid>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </GridView.ColumnHeaderContainerStyle>
                                 <GridViewColumn Header="启用" Width="45">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
