@@ -266,7 +266,7 @@ Ctrl+T 创建新标签时若 WebView2 连接断开（RPC_E_DISCONNECTED），程
 - **托盘支持**：Hardcodet.NotifyIcon.Wpf
 - **目标平台**：Windows 10/11
 
-网页使用 WebView2 组合控件并参与 WPF 整窗透明度和圆角裁剪。项目使用 `net9.0-windows10.0.17763.0`，运行时需要 WebView2 Runtime。组合控件会增加发行包体积，部分受 DRM 保护的视频可能无法正常显示。
+网页使用 WebView2，原生分层窗口提供整窗透明度和圆角。项目使用 `net9.0-windows`，运行时需要 WebView2 Runtime。
 Alt 拖动通过网页输入桥接，使用系统实时按键状态和原生窗口移动操作，仅在极简模式下生效。网页聚焦时的窗口快捷键通过 WebView2 键盘事件处理。圆角跟随窗口尺寸、标签页和 DPI 更新。
 
 

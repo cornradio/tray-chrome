@@ -2,7 +2,7 @@
 
 ## Project Structure and Module Organization
 
-TrayChrome is a Windows system-tray browser built with WPF and WebView2. `TrayChrome.csproj` targets `net9.0-windows10.0.17763.0`. Application startup and tray integration live in `App.xaml.cs` and the `App.*.cs` partials. Window layouts are in root-level `.xaml` files with matching `.xaml.cs` code-behind. Browser features are grouped in partials such as `MainWindow.Tabs.cs` and `MainWindow.Zoom.cs`. `Resources/` contains the shared theme, icons, and embedded start page. `scratch/check_webview.cs` is a WebView2 API inspection utility.
+TrayChrome is a Windows system-tray browser built with WPF and WebView2. `TrayChrome.csproj` targets `net9.0-windows`. Application startup and tray integration live in `App.xaml.cs` and the `App.*.cs` partials. Window layouts are in root-level `.xaml` files with matching `.xaml.cs` code-behind. Browser features are grouped in partials such as `MainWindow.Tabs.cs` and `MainWindow.Zoom.cs`. `Resources/` contains the shared theme, icons, and embedded start page. `scratch/check_webview.cs` is a WebView2 API inspection utility.
 
 ## Build and Run
 
