@@ -32,7 +32,7 @@ namespace TrayChrome
         }
 
         // 当前版本号
-        private const string CurrentVersion = "3.2.0";
+        private const string CurrentVersion = "3.3.0";
 
         // 标记设置是否已保存（用于非模态窗口）
         public bool SettingsSaved { get; private set; } = false;
