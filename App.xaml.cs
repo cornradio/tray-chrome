@@ -94,6 +94,16 @@ namespace TrayChrome
                 for (int i = 0; i < e.Args.Length; i++)
                 {
                     string arg = e.Args[i];
+                    if (arg.Equals("--instance-group-path", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+                    {
+                        InstanceGroupPath = Path.GetFullPath(e.Args[++i]);
+                        continue;
+                    }
+                    if (arg.Equals("--instance-group-entry", StringComparison.OrdinalIgnoreCase) && i + 1 < e.Args.Length)
+                    {
+                        InstanceGroupEntryId = e.Args[++i];
+                        continue;
+                    }
                     if (arg.Equals("--tab", StringComparison.OrdinalIgnoreCase))
                     {
                         if (++i >= e.Args.Length || !Uri.TryCreate(e.Args[i], UriKind.Absolute, out var tabUri)

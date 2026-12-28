@@ -15,6 +15,8 @@ namespace TrayChrome
         public AppGroupEntry? Entry { get; set; }
         public string? Error { get; set; }
         public bool Ready { get; set; }
+        public string? GroupPath { get; set; }
+        public string? GroupEntryId { get; set; }
     }
 
     public sealed class InstanceService : IDisposable
@@ -79,6 +81,11 @@ namespace TrayChrome
                             {
                                 case "snapshot":
                                     response.Entry = await Application.Current.Dispatcher.InvokeAsync(snapshot);
+                                    if (Application.Current is App app)
+                                    {
+                                        response.GroupPath = app.InstanceGroupPath;
+                                        response.GroupEntryId = app.InstanceGroupEntryId;
+                                    }
                                     break;
                                 case "close":
                                     shouldClose = true;
@@ -90,7 +97,13 @@ namespace TrayChrome
                                     await Application.Current.Dispatcher.InvokeAsync(show);
                                     break;
                                 default:
-                                    response.Error = "未知实例命令。";
+                                    if (command != null && command.StartsWith("hotkey ", StringComparison.Ordinal))
+                                    {
+                                        string hotkey = JsonSerializer.Deserialize<string>(command.Substring("hotkey ".Length))
+                                            ?? throw new InvalidDataException("快捷键为空。");
+                                        await Application.Current.Dispatcher.InvokeAsync(() => ((App)Application.Current).ApplyInstanceHotkey(hotkey));
+                                    }
+                                    else response.Error = "未知实例命令。";
                                     break;
                             }
                         }

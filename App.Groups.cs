@@ -15,6 +15,8 @@ namespace TrayChrome
         private bool switchingAppGroup;
         private bool hotKeysSuspended;
         private AppGroupManagerWindow? appGroupManagerWindow;
+        internal string? InstanceGroupPath { get; private set; }
+        internal string? InstanceGroupEntryId { get; private set; }
 
         // 先释放本实例快捷键，让组内新实例能注册相同组合；成功后退出本实例，失败则恢复快捷键。
         public async Task<bool> LoadAppGroupReplacingCurrentAsync(string path)
@@ -74,6 +76,39 @@ namespace TrayChrome
             using var process = AppGroups.Start(entry, showWindow: true);
         }
 
+        internal string? InstanceHotkey => instanceHotkey;
+
+        internal void ApplyInstanceHotkey(string hotkey)
+        {
+            hotkey = string.IsNullOrWhiteSpace(hotkey)
+                ? string.Empty : GlobalHotKeyManager.ParseHotkey(hotkey, out _, out _);
+            string currentHotkey = instanceHotkey ?? (appSettings.EnableGlobalHotKey ? appSettings.Hotkey : string.Empty);
+            if (string.Equals(hotkey, currentHotkey, StringComparison.OrdinalIgnoreCase) && hotKeyManager != null) return;
+
+            string? previousInstanceHotkey = instanceHotkey;
+            hotKeyManager?.Dispose();
+            hotKeyManager = null;
+            instanceHotkey = hotkey;
+            if (hotkey.Length > 0 && !hotKeysSuspended)
+            {
+                GlobalHotKeyManager.ParseHotkey(hotkey, out uint modifiers, out uint key);
+                var manager = new GlobalHotKeyManager(mainWindow!);
+                try
+                {
+                    if (!RegisterShowHideHotkey(manager, modifiers, key))
+                        throw new InvalidOperationException($"快捷键 {hotkey} 已被其他程序或实例占用。");
+                    hotKeyManager = manager;
+                }
+                catch
+                {
+                    manager.Dispose();
+                    instanceHotkey = previousInstanceHotkey;
+                    InitializeGlobalHotKey();
+                    throw;
+                }
+            }
+        }
+
         // App 组管理「当前运行中」视图：把编辑后的配置直接应用到本实例（网页、快捷键、图标）。
         public async Task ApplyLiveEntryAsync(AppGroupEntry entry)
         {
@@ -87,27 +122,7 @@ namespace TrayChrome
             string hotkey = string.IsNullOrWhiteSpace(entry.Hotkey)
                 ? string.Empty : GlobalHotKeyManager.ParseHotkey(entry.Hotkey, out _, out _);
 
-            string currentHotkey = CaptureCurrentApp().Hotkey;
-            if (!string.Equals(hotkey, currentHotkey, StringComparison.OrdinalIgnoreCase) || hotKeyManager == null)
-            {
-                string? previousInstanceHotkey = instanceHotkey;
-                hotKeyManager?.Dispose();
-                hotKeyManager = null;
-                instanceHotkey = hotkey;
-                if (hotkey.Length > 0 && !hotKeysSuspended)
-                {
-                    GlobalHotKeyManager.ParseHotkey(hotkey, out uint modifiers, out uint key);
-                    var manager = new GlobalHotKeyManager(mainWindow);
-                    if (!RegisterShowHideHotkey(manager, modifiers, key))
-                    {
-                        manager.Dispose();
-                        instanceHotkey = previousInstanceHotkey;
-                        InitializeGlobalHotKey();
-                        throw new InvalidOperationException($"快捷键 {hotkey} 已被其他程序或实例占用。");
-                    }
-                    hotKeyManager = manager;
-                }
-            }
+            ApplyInstanceHotkey(hotkey);
 
             if (!string.Equals(iconPath, currentIconPath, StringComparison.OrdinalIgnoreCase))
                 SetApplicationIcon(iconPath);
@@ -124,7 +139,9 @@ namespace TrayChrome
 
         public void RestartCurrentInstance()
         {
-            using var process = AppGroups.Start(CaptureCurrentApp(), showWindow: true);
+            var entry = CaptureCurrentApp();
+            entry.Id = InstanceGroupEntryId ?? string.Empty;
+            using var process = AppGroups.Start(entry, showWindow: true, groupPath: InstanceGroupPath);
             Shutdown();
         }
 
@@ -194,6 +211,7 @@ namespace TrayChrome
             {
                 var group = AppGroups.Load(path);
                 if (group.Apps.Count == 0) throw new InvalidDataException("App 组为空，请先保存实例或编辑组文件。");
+                if (AppGroups.EnsureEntryIds(group)) AppGroups.Save(path, group);
                 IEnumerable<AppGroupEntry> entries = group.Apps;
                 if (entryIndex.HasValue)
                 {
@@ -201,7 +219,7 @@ namespace TrayChrome
                         throw new InvalidOperationException("条目已发生变化，请重新选择配置。");
                     entries = new[] { group.Apps[entryIndex.Value] };
                 }
-                foreach (var entry in entries) started.Add(AppGroups.Start(entry));
+                foreach (var entry in entries) started.Add(AppGroups.Start(entry, groupPath: path));
                 await Task.WhenAll(started.Select(AppGroups.WaitForInstanceAsync));
                 AppGroups.Remember(path);
                 return true;

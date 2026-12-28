@@ -82,7 +82,6 @@ namespace TrayChrome
         internal bool MatchesShowHideHotkey(AppSettings settings, string shortcut)
         {
             if (shortcut.Length == 0) return false;
-            if (instanceHotkey != null) return shortcut == instanceHotkey;
             if (!settings.EnableGlobalHotKey) return false;
             GlobalHotKeyManager.ParseHotkey(shortcut, out uint modifiers, out uint key);
             return settings.HotKeyModifiers == modifiers && settings.HotKeyVirtualKey == key;

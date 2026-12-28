@@ -14,6 +14,7 @@ namespace TrayChrome
 {
     public class AppGroupEntry
     {
+        public string Id { get; set; } = string.Empty;
         public string Url { get; set; } = string.Empty;
         public string IconPath { get; set; } = IconSettings.DefaultPath;
         public double Width { get; set; } = 360;
@@ -131,7 +132,22 @@ namespace TrayChrome
         public static void Save(string path, AppGroup group)
         {
             Validate(group, path);
+            EnsureEntryIds(group);
             WriteJson(path, group);
+        }
+
+        public static bool EnsureEntryIds(AppGroup group)
+        {
+            bool changed = false;
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in group.Apps)
+            {
+                if (!string.IsNullOrWhiteSpace(entry.Id) && ids.Add(entry.Id)) continue;
+                entry.Id = Guid.NewGuid().ToString("N");
+                ids.Add(entry.Id);
+                changed = true;
+            }
+            return changed;
         }
 
         private static void WriteJson<T>(string path, T value)
@@ -248,7 +264,7 @@ namespace TrayChrome
             return group;
         }
 
-        public static Process Start(AppGroupEntry entry, bool showWindow = false)
+        public static Process Start(AppGroupEntry entry, bool showWindow = false, string? groupPath = null)
         {
             var start = new ProcessStartInfo(Environment.ProcessPath
                 ?? throw new InvalidOperationException("无法获取程序路径。")) { UseShellExecute = false };
@@ -263,6 +279,13 @@ namespace TrayChrome
             start.ArgumentList.Add(entry.IconPath);
             start.ArgumentList.Add("--instance-hotkey");
             start.ArgumentList.Add(entry.Hotkey);
+            if (groupPath != null)
+            {
+                start.ArgumentList.Add("--instance-group-path");
+                start.ArgumentList.Add(Path.GetFullPath(groupPath));
+                start.ArgumentList.Add("--instance-group-entry");
+                start.ArgumentList.Add(entry.Id);
+            }
             if (showWindow) start.ArgumentList.Add("--open");
             start.ArgumentList.Add(entry.IsSuperMinimalMode ? "--clean" : "--unclean");
             start.ArgumentList.Add("--size");

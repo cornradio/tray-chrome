@@ -520,6 +520,7 @@ namespace TrayChrome
 
         private static AppGroupEntry CopyAppGroupEntry(AppGroupEntry entry) => new AppGroupEntry
         {
+            Id = entry.Id,
             Url = entry.Url,
             IconPath = entry.IconPath,
             Width = entry.Width,
@@ -746,7 +747,13 @@ namespace TrayChrome
                         if (row == null) await StartLiveInstanceAsync(replacement);
                         else await ApplyLiveAsync(row, replacement);
                     }
-                    else SaveEntry(index, replacement);
+                    else
+                    {
+                        bool hotkeyChanged = row != null && !string.Equals(source.Hotkey, replacement.Hotkey, StringComparison.OrdinalIgnoreCase);
+                        SaveEntry(index, replacement);
+                        if (hotkeyChanged)
+                            await ApplySavedGroupHotkeyAsync(path!, replacement);
+                    }
                     dialog.Close();
                 }
                 catch (Exception ex)
@@ -764,6 +771,36 @@ namespace TrayChrome
             dialog.Closed += (s, args) => editDialog = null;
             editDialog = dialog;
             dialog.Show();
+        }
+
+        private async Task ApplySavedGroupHotkeyAsync(string path, AppGroupEntry entry)
+        {
+            var targets = new List<int>();
+            bool unavailable = false;
+            foreach (int processId in AppGroups.GetInstanceProcessIds())
+            {
+                try
+                {
+                    var response = await InstanceService.RequestAsync(processId, "snapshot");
+                    if (string.Equals(response.GroupPath, path, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(response.GroupEntryId, entry.Id, StringComparison.OrdinalIgnoreCase))
+                        targets.Add(processId);
+                }
+                catch (Exception ex)
+                {
+                    unavailable = true;
+                    (Application.Current as App)?.WriteDiagnostic($"Unable to inspect instance {processId}", ex);
+                }
+            }
+            if (targets.Count > 1 && !string.IsNullOrWhiteSpace(entry.Hotkey))
+                throw new InvalidOperationException("组配置已保存，但该条目有多个运行中的实例，无法为它们注册同一个快捷键。");
+            foreach (int processId in targets)
+                await InstanceService.RequestAsync(processId, "hotkey " + System.Text.Json.JsonSerializer.Serialize(entry.Hotkey));
+            if (unavailable)
+                throw new InvalidOperationException("组配置已保存，但部分运行中的实例无法连接，快捷键可能尚未更新。");
+            if (targets.Count == 0)
+                MessageBox.Show(this, "组配置已保存，但没有找到关联的运行中实例。使用更新后的程序重新启动该组一次后，后续修改即可立即生效。",
+                    "快捷键已保存", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private string? PromptText(string title, string label, string initial)

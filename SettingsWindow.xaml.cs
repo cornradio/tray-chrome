@@ -107,6 +107,11 @@ namespace TrayChrome
                 EnableRoundedCorners = settings.EnableRoundedCorners,
                 CornerRadiusPx = settings.CornerRadiusPx
             };
+            if (app?.InstanceHotkey is string instanceHotkey)
+            {
+                currentSettings.EnableGlobalHotKey = instanceHotkey.Length > 0;
+                if (instanceHotkey.Length > 0) currentSettings.Hotkey = instanceHotkey;
+            }
             
             // 加载当前设置到UI
             LoadSettingsToUI();
@@ -413,6 +418,7 @@ namespace TrayChrome
             applyingSettings = true;
             var application = app ?? Application.Current as App;
             string previousWindowLockHotkey = null;
+            string previousInstanceHotkey = null;
             try
             {
                 if (!ZoomPercentage.TryParse(ZoomPercentTextBox.Text, out double zoom))
@@ -505,7 +511,10 @@ namespace TrayChrome
                     }
                 }
                 bool lockHotkeyChanged = lockHotkey != (currentSettings.WindowLockHotkey ?? string.Empty);
-                bool showHideHotkeyChanged = EnableGlobalHotKey != originalSettings.EnableGlobalHotKey || Hotkey != originalSettings.Hotkey;
+                string instanceHotkey = application?.InstanceHotkey;
+                bool showHideHotkeyChanged = instanceHotkey != null
+                    ? EnableGlobalHotKey != (instanceHotkey.Length > 0) || (EnableGlobalHotKey && Hotkey != instanceHotkey)
+                    : EnableGlobalHotKey != originalSettings.EnableGlobalHotKey || Hotkey != originalSettings.Hotkey;
                 if ((lockHotkeyChanged || showHideHotkeyChanged) && application?.MatchesShowHideHotkey(currentSettings, lockHotkey) == true)
                 {
                     MessageBox.Show(this, "显示 / 隐藏和锁定 / 解锁需要使用不同的快捷键。", "快捷键冲突", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -523,6 +532,12 @@ namespace TrayChrome
                     previousWindowLockHotkey = currentSettings.WindowLockHotkey ?? string.Empty;
                 }
                 currentSettings.WindowLockHotkey = lockHotkey;
+
+                if (instanceHotkey != null && showHideHotkeyChanged)
+                {
+                    application.ApplyInstanceHotkey(EnableGlobalHotKey ? Hotkey : string.Empty);
+                    previousInstanceHotkey = instanceHotkey;
+                }
 
                 // 应用设置到主窗口
                 if (mainWindow != null)
@@ -575,6 +590,7 @@ namespace TrayChrome
                 double? opacity = opacityPreviewed ? OpacitySettingsSlider.Value / 100 : null;
                 SaveSettingsToFile(opacity);
                 previousWindowLockHotkey = null;
+                previousInstanceHotkey = null;
                 mainWindow?.ApplySavedWindowLockHotkey(lockHotkey);
                 WindowLockHotkeyTextBox.Text = lockHotkey;
                 if (opacity.HasValue) mainWindow?.ApplySavedWindowOpacity(opacity.Value);
@@ -589,6 +605,11 @@ namespace TrayChrome
             }
             catch (Exception ex)
             {
+                if (previousInstanceHotkey != null)
+                {
+                    try { application?.ApplyInstanceHotkey(previousInstanceHotkey); }
+                    catch (Exception rollbackError) { application?.WriteDiagnostic("Restore instance hotkey failed", rollbackError); }
+                }
                 if (previousWindowLockHotkey != null)
                 {
                     currentSettings.WindowLockHotkey = previousWindowLockHotkey;
