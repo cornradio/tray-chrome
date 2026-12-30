@@ -226,10 +226,17 @@
                     <Button DockPanel.Dock="Right" Content="↑" Width="24" ToolTip="上一个 (Shift+Enter / Shift+F3)"
                             Click="FindPrevious_Click" Style="{StaticResource TabHeaderStyle}"
                             Foreground="{Binding Foreground, ElementName=AddressBar}"/>
+                        <Button DockPanel.Dock="Right" Name="FindSearchButton" Width="24" ToolTip="搜索"
+                            Click="FindSearch_Click" Style="{StaticResource TabHeaderStyle}"
+                            Foreground="{Binding Foreground, ElementName=AddressBar}">
+                        <Path Width="12" Height="12" Stretch="Uniform"
+                              Stroke="{Binding Foreground, ElementName=FindSearchButton}" StrokeThickness="1.5"
+                              Data="M 9,5 A 4,4 0 1 1 1,5 A 4,4 0 1 1 9,5 M 8,8 L 13,13"/>
+                        </Button>
                     <TextBlock Name="FindCount" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0"
                                Width="58" TextAlignment="Right" TextTrimming="CharacterEllipsis"
                                FontSize="10" Opacity="0.7" Foreground="{Binding Foreground, ElementName=AddressBar}"/>
-                    <TextBox Name="FindBox" BorderThickness="0" Padding="6,3" FontSize="10" ToolTip="按 Enter 开始查找"
+                    <TextBox Name="FindBox" BorderThickness="0" Padding="6,3" FontSize="10"
                              VerticalContentAlignment="Center"
                              Background="{Binding Background, ElementName=AddressBar}"
                              Foreground="{Binding Foreground, ElementName=AddressBar}"

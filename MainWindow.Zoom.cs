@@ -140,7 +140,7 @@ namespace TrayChrome
             ZoomPercentInput.Text = ZoomPercentage.Format(currentZoomFactor);
         }
 
-        private void SearchButton_Click(object sender, RoutedEventArgs e) => ShowFindBar();
+        private void SearchButton_Click(object sender, RoutedEventArgs e) => ToggleFindBar();
 
         private void ZoomButton_Click(object sender, RoutedEventArgs e)
         {

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
 namespace TrayChrome
@@ -13,8 +14,15 @@ namespace TrayChrome
     {
         private CoreWebView2Find findSession;
         private string findSessionTerm;
+        private DispatcherTimer findTimer;
         private readonly SemaphoreSlim findGate = new SemaphoreSlim(1, 1);
         private int findRequestVersion;
+
+        private void ToggleFindBar()
+        {
+            if (FindBar.Visibility == Visibility.Visible) CloseFindBar();
+            else ShowFindBar();
+        }
 
         private async void ShowFindBar()
         {
@@ -42,12 +50,14 @@ namespace TrayChrome
                 }
                 catch (Exception) { }
             }
+            else if (FindBox.Text.Length > 0 && findSession == null) await StartFindAsync();
         }
 
         private void CloseFindBar()
         {
+            findTimer?.Stop();
             findRequestVersion++;
-            StopFind();
+            if (findGate.CurrentCount > 0) StopFind();
             FindBar.Visibility = Visibility.Collapsed;
             FindCount.Text = string.Empty;
             webView.Focus();
@@ -88,15 +98,16 @@ namespace TrayChrome
                 session.ActiveMatchIndexChanged += FindSession_Changed;
                 findSession = session;
                 findSessionTerm = term;
-                await session.StartAsync(options);
+                await session.StartAsync(options).WaitAsync(TimeSpan.FromSeconds(10));
                 if (requestVersion == findRequestVersion) UpdateFindCount();
+                else StopFind();
             }
             catch (Exception ex)
             {
                 (Application.Current as App)?.WriteDiagnostic("Find in page failed", ex);
+                StopFind();
                 if (requestVersion == findRequestVersion)
                 {
-                    StopFind();
                     FindCount.Text = "查找失败";
                 }
             }
@@ -116,6 +127,9 @@ namespace TrayChrome
         private async void FindStep(bool forward)
         {
             if (FindBar.Visibility != Visibility.Visible) { ShowFindBar(); return; }
+            findTimer?.Stop();
+            await findGate.WaitAsync();
+            findGate.Release();
             if (findSession == null || findSessionTerm != FindBox.Text)
             {
                 await StartFindAsync();
@@ -133,16 +147,26 @@ namespace TrayChrome
         private void RefreshFindForActiveTab()
         {
             if (FindBar.Visibility != Visibility.Visible) return;
-            findRequestVersion++;
-            StopFind();
-            FindCount.Text = string.Empty;
+            findTimer?.Stop();
+            _ = StartFindAsync();
         }
 
         private void FindBox_TextChanged(object sender, TextChangedEventArgs e)
         {
             findRequestVersion++;
-            StopFind();
+            if (findGate.CurrentCount > 0) StopFind();
             FindCount.Text = string.Empty;
+            if (findTimer == null)
+            {
+                findTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
+                findTimer.Tick += async (_, _) =>
+                {
+                    findTimer.Stop();
+                    await StartFindAsync();
+                };
+            }
+            findTimer.Stop();
+            findTimer.Start();
         }
 
         private void FindBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -157,6 +181,12 @@ namespace TrayChrome
                 FindStep(!Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
                 e.Handled = true;
             }
+        }
+
+        private async void FindSearch_Click(object sender, RoutedEventArgs e)
+        {
+            findTimer?.Stop();
+            await StartFindAsync();
         }
 
         private void FindNext_Click(object sender, RoutedEventArgs e) => FindStep(true);
