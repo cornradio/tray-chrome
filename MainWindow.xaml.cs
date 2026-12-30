@@ -218,7 +218,7 @@ namespace TrayChrome
             {
                 if (e.Key == Key.T) { e.Handled = true; NewTab_Click(this, new RoutedEventArgs()); return; }
                 if (e.Key == Key.W) { e.Handled = true; CloseTab(activeTab); return; }
-                if (e.Key == Key.F) { e.Handled = true; ShowFindBar(); return; }
+                if (e.Key == Key.F) { e.Handled = true; Dispatcher.BeginInvoke(new Action(ShowFindBar)); return; }
             }
             if (e.Key == Key.F3 && (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift))
             {

@@ -206,6 +206,11 @@ namespace TrayChrome
             if (tabInitializing || activeTab == tab) return;
             if (activeTab != null)
             {
+                if (activeTab.View.IsKeyboardFocusWithin)
+                {
+                    if (tab.Header.IsVisible) tab.Header.Focus();
+                    else Keyboard.ClearFocus();
+                }
                 activeTab.HistoryIndex = historyIndex;
                 activeTab.History = historyList;
                 activeTab.View.Visibility = Visibility.Collapsed;
@@ -241,8 +246,6 @@ namespace TrayChrome
             if (webView.CoreWebView2 != null)
             {
                 UpdateTrayTooltip();
-                UpdateBrowserDrag();
-                webView.Focus();
             }
             RefreshFindForActiveTab();
             UpdatePageLoadingIndicator();

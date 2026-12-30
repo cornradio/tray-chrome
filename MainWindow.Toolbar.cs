@@ -65,6 +65,8 @@ namespace TrayChrome
                 Grid.SetColumn(button, column++);
             }
             BottomToolbarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
+            Grid.SetColumn(LockModeButton, column++);
+            BottomToolbarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
             Grid.SetColumn(MoreButton, column++);
             BottomToolbarGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             Grid.SetColumn(DragButton, column++);
@@ -77,18 +79,16 @@ namespace TrayChrome
 
         private void UpdateToolbarVisibility()
         {
-            bool empty = true;
             bool all = true;
             foreach (var item in ToolbarLayout.Items)
             {
-                if (((Button)FindName(item.Button)).Visibility == Visibility.Visible) empty = false;
-                else all = false;
+                if (((Button)FindName(item.Button)).Visibility != Visibility.Visible) all = false;
             }
             MoreButton.Visibility = all ? Visibility.Collapsed : Visibility.Visible;
             BottomToolbarGrid.ColumnDefinitions[Grid.GetColumn(MoreButton)].Width = new GridLength(all ? 0 : 30);
-            TopMoreButton.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
-            BottomToolbar.Visibility = empty || isSuperMinimalMode ? Visibility.Collapsed : Visibility.Visible;
-            MainContentGrid.RowDefinitions[2].Height = new GridLength(empty || isSuperMinimalMode ? 0 : 40);
+            TopMoreButton.Visibility = Visibility.Collapsed;
+            BottomToolbar.Visibility = isSuperMinimalMode ? Visibility.Collapsed : Visibility.Visible;
+            MainContentGrid.RowDefinitions[2].Height = new GridLength(isSuperMinimalMode ? 0 : 40);
         }
 
         private void UpdateToolbarIcons()

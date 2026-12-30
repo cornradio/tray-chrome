@@ -70,7 +70,6 @@ namespace TrayChrome
         {
             WriteDiagnostic($"Startup; runtime={Environment.Version}; OS={Environment.OSVersion}; base={AppDomain.CurrentDomain.BaseDirectory}");
             base.OnStartup(e);
-            System.Windows.Forms.Integration.WindowsFormsHost.EnableWindowsFormsInterop();
 
             // 分配实例ID
             currentInstanceId = ++instanceCounter;

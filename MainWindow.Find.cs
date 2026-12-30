@@ -1,10 +1,10 @@
 using System;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Threading;
 using Microsoft.Web.WebView2.Core;
 
 namespace TrayChrome
@@ -13,31 +13,40 @@ namespace TrayChrome
     {
         private CoreWebView2Find findSession;
         private string findSessionTerm;
-        private DispatcherTimer findTimer;
+        private readonly SemaphoreSlim findGate = new SemaphoreSlim(1, 1);
+        private int findRequestVersion;
 
         private async void ShowFindBar()
         {
             FindBar.Visibility = Visibility.Visible;
-            if (FindBox.Text.Length == 0 && webView.CoreWebView2 != null)
+            var core = webView.CoreWebView2;
+            Task<string> selectionTask = null;
+            if (FindBox.Text.Length == 0 && core != null)
             {
-                try
-                {
-                    string json = await webView.CoreWebView2.ExecuteScriptAsync("String(window.getSelection ? window.getSelection() : '')");
-                    string selection = JsonSerializer.Deserialize<string>(json) ?? string.Empty;
-                    if (selection.Length is > 0 and <= 200 && !selection.Contains('\n') && FindBox.Text.Length == 0)
-                        FindBox.Text = selection.Trim();
-                }
+                try { selectionTask = core.ExecuteScriptAsync("String(window.getSelection ? window.getSelection() : '')"); }
                 catch (Exception) { }
             }
             FindBox.Focus();
             Keyboard.Focus(FindBox);
             FindBox.SelectAll();
-            if (FindBox.Text.Length > 0 && findSession == null) await StartFindAsync();
+            if (selectionTask != null)
+            {
+                try
+                {
+                    string json = await selectionTask;
+                    string selection = JsonSerializer.Deserialize<string>(json) ?? string.Empty;
+                    if (FindBar.Visibility == Visibility.Visible && webView.CoreWebView2 == core
+                        && FindBox.IsKeyboardFocused && selection.Length is > 0 and <= 200
+                        && !selection.Contains('\n') && FindBox.Text.Length == 0)
+                        FindBox.Text = selection.Trim();
+                }
+                catch (Exception) { }
+            }
         }
 
         private void CloseFindBar()
         {
-            findTimer?.Stop();
+            findRequestVersion++;
             StopFind();
             FindBar.Visibility = Visibility.Collapsed;
             FindCount.Text = string.Empty;
@@ -57,16 +66,19 @@ namespace TrayChrome
 
         private async Task StartFindAsync()
         {
-            StopFind();
-            string term = FindBox.Text;
-            var core = webView.CoreWebView2;
-            if (term.Length == 0 || core == null)
-            {
-                FindCount.Text = string.Empty;
-                return;
-            }
+            int requestVersion = ++findRequestVersion;
+            await findGate.WaitAsync();
             try
             {
+                if (requestVersion != findRequestVersion || FindBar.Visibility != Visibility.Visible) return;
+                StopFind();
+                string term = FindBox.Text;
+                var core = webView.CoreWebView2;
+                if (term.Length == 0 || core == null)
+                {
+                    FindCount.Text = string.Empty;
+                    return;
+                }
                 var options = core.Environment.CreateFindOptions();
                 options.FindTerm = term;
                 options.SuppressDefaultFindDialog = true;
@@ -77,20 +89,25 @@ namespace TrayChrome
                 findSession = session;
                 findSessionTerm = term;
                 await session.StartAsync(options);
-                UpdateFindCount();
+                if (requestVersion == findRequestVersion) UpdateFindCount();
             }
             catch (Exception ex)
             {
                 (Application.Current as App)?.WriteDiagnostic("Find in page failed", ex);
-                FindCount.Text = "查找失败";
+                if (requestVersion == findRequestVersion)
+                {
+                    StopFind();
+                    FindCount.Text = "查找失败";
+                }
             }
+            finally { findGate.Release(); }
         }
 
         private void FindSession_Changed(object sender, object e) => Dispatcher.BeginInvoke(new Action(UpdateFindCount));
 
         private void UpdateFindCount()
         {
-            if (findSession == null) return;
+            if (findSession == null || findSessionTerm != FindBox.Text || FindBar.Visibility != Visibility.Visible) return;
             int count = findSession.MatchCount;
             int index = findSession.ActiveMatchIndex;
             FindCount.Text = count <= 0 ? "无结果" : $"{Math.Max(index, 1)}/{count}";
@@ -99,12 +116,12 @@ namespace TrayChrome
         private async void FindStep(bool forward)
         {
             if (FindBar.Visibility != Visibility.Visible) { ShowFindBar(); return; }
-            if (findSession == null || findSessionTerm != FindBox.Text || findSession != webView.CoreWebView2?.Find)
+            if (findSession == null || findSessionTerm != FindBox.Text)
             {
-                findTimer?.Stop();
                 await StartFindAsync();
                 if (forward) return;
             }
+            if (FindBar.Visibility != Visibility.Visible || findSession == null || findSessionTerm != FindBox.Text) return;
             try
             {
                 if (forward) findSession?.FindNext(); else findSession?.FindPrevious();
@@ -116,22 +133,16 @@ namespace TrayChrome
         private void RefreshFindForActiveTab()
         {
             if (FindBar.Visibility != Visibility.Visible) return;
-            _ = StartFindAsync();
+            findRequestVersion++;
+            StopFind();
+            FindCount.Text = string.Empty;
         }
 
         private void FindBox_TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (findTimer == null)
-            {
-                findTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
-                findTimer.Tick += async (_, _) =>
-                {
-                    findTimer.Stop();
-                    await StartFindAsync();
-                };
-            }
-            findTimer.Stop();
-            findTimer.Start();
+            findRequestVersion++;
+            StopFind();
+            FindCount.Text = string.Empty;
         }
 
         private void FindBox_PreviewKeyDown(object sender, KeyEventArgs e)
